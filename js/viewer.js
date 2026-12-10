@@ -36,6 +36,12 @@
     els.shareFeedback.classList.toggle("error", Boolean(isError));
   }
 
+  function formatErrorReason(err) {
+    if (!err) return "不明なエラー";
+    if (typeof err === "string") return err;
+    return err.message || err.toString() || err.name || "不明なエラー";
+  }
+
   function renderBoard(state) {
     const isSpymaster = els.spymasterToggle.checked;
     els.board.innerHTML = "";
@@ -184,7 +190,7 @@
       applyKifu(decoded, 0);
       setFeedback("共有棋譜を読み込みました");
     } catch (err) {
-      setFeedback(`不正な共有URLまたはデータです（${err?.message || "不明なエラー"}）`, true);
+      setFeedback(`不正な共有URLまたはデータです（${formatErrorReason(err)}）`, true);
     }
   }
 
@@ -206,7 +212,7 @@
         return;
       }
     } catch (err) {
-      setFeedback(`URLの棋譜データを復元できませんでした：${err?.message || "不明なエラー"}（サンプルを表示中）`, true);
+      setFeedback(`URLの棋譜データを復元できませんでした：${formatErrorReason(err)}（サンプルを表示中）`, true);
     }
     applyKifu(SAMPLE_KIFU, 0);
   }
