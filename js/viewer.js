@@ -1,5 +1,5 @@
 (() => {
-  const kifu = SAMPLE_KIFU;
+  let currentKifu = SAMPLE_KIFU;
   let currentStep = 0;
   let isSpymasterView = true;
 
@@ -15,18 +15,29 @@
     stepSlider: document.getElementById("stepSlider"),
     stepCounter: document.getElementById("stepCounter"),
     spymasterToggle: document.getElementById("spymasterToggle"),
-    actionLog: document.getElementById("actionLog")
+    actionLog: document.getElementById("actionLog"),
+    copyShareUrlBtn: document.getElementById("copyShareUrlBtn"),
+    resetSampleBtn: document.getElementById("resetSampleBtn"),
+    shareFeedback: document.getElementById("shareFeedback"),
+    shareUrlInput: document.getElementById("shareUrlInput"),
+    loadShareUrlBtn: document.getElementById("loadShareUrlBtn")
   };
+
+  function setFeedback(msg, isError = false) {
+    if (!els.shareFeedback) return;
+    els.shareFeedback.textContent = msg;
+    els.shareFeedback.classList.toggle("error", Boolean(isError));
+  }
 
   function initLog() {
     els.actionLog.innerHTML = "";
-    kifu.actions.forEach((act, idx) => {
+    currentKifu.actions.forEach((act, idx) => {
       const li = document.createElement("li");
       li.dataset.step = String(idx + 1);
       if (act.team === "red" || act.team === "blue") {
         li.classList.add(`team-${act.team}`);
       }
-      li.textContent = formatActionText(act, kifu.cards);
+      li.textContent = formatActionText(act, currentKifu.cards);
       li.style.cursor = "pointer";
       li.addEventListener("click", () => goToStep(idx + 1));
       els.actionLog.appendChild(li);
@@ -34,9 +45,8 @@
   }
 
   function render() {
-    const state = computeBoardAt(kifu, currentStep);
+    const state = computeBoardAt(currentKifu, currentStep);
 
-    // ヒント・勝敗・手番表示（1行・対象チームの1文字または数字をチーム色に）
     els.clueDisplay.innerHTML = "";
     if (state.gameOverReason) {
       const team = state.gameOverReason.winnerTeam;
@@ -72,7 +82,6 @@
     els.redRemaining.textContent = String(state.redRemaining);
     els.blueRemaining.textContent = String(state.blueRemaining);
 
-    // 25枚の盤面描画（単語のみ表示）
     els.board.innerHTML = "";
     state.cards.forEach((card) => {
       const div = document.createElement("div");
@@ -113,14 +122,86 @@
   }
 
   function goToStep(nextStep) {
-    currentStep = Math.max(0, Math.min(nextStep, kifu.actions.length));
+    currentStep = Math.max(0, Math.min(nextStep, currentKifu.actions.length));
     render();
+  }
+
+  function applyKifu(kifuObj, step = 0) {
+    currentKifu = kifuObj;
+    currentStep = Math.max(0, Math.min(step, currentKifu.actions.length));
+    initLog();
+    render();
+  }
+
+  async function buildShareUrl() {
+    const hash = await window.KifuCodec.encodeKifuToHash(currentKifu);
+    const base = `${window.location.origin}${window.location.pathname}`;
+    return `${base}${hash}`;
+  }
+
+  async function handleCopyShareUrl() {
+    try {
+      const shareUrl = await buildShareUrl();
+      window.history.replaceState(null, "", `#d=${shareUrl.split("#d=")[1]}`);
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+        setFeedback("共有URLをコピーしました");
+      } else {
+        els.shareUrlInput.value = shareUrl;
+        els.shareUrlInput.select();
+        setFeedback("URLを生成しました（入力欄からコピーしてください）");
+      }
+    } catch (_err) {
+      setFeedback("共有URLの生成に失敗しました", true);
+    }
+  }
+
+  async function handleLoadFromInput() {
+    const hash = window.KifuCodec.extractHashFromInput(els.shareUrlInput.value);
+    if (!hash || hash === "#d=") {
+      setFeedback("共有URLまたはハッシュを入力してください", true);
+      return;
+    }
+    try {
+      const decoded = await window.KifuCodec.decodeKifuFromHash(hash);
+      if (!decoded) {
+        setFeedback("棋譜データを読み込めませんでした", true);
+        return;
+      }
+      window.history.replaceState(null, "", hash);
+      applyKifu(decoded, 0);
+      setFeedback("共有棋譜を読み込みました");
+    } catch (_err) {
+      setFeedback("不正な共有URLまたはデータです", true);
+    }
+  }
+
+  function handleResetSample() {
+    window.history.replaceState(null, "", window.location.pathname);
+    els.shareUrlInput.value = "";
+    applyKifu(SAMPLE_KIFU, 0);
+    setFeedback("サンプル棋譜に戻しました");
+  }
+
+  async function initFromHash() {
+    try {
+      const decoded = await window.KifuCodec.decodeKifuFromHash(window.location.hash);
+      if (decoded) {
+        applyKifu(decoded, 0);
+        setFeedback("URLから棋譜を復元しました");
+        return;
+      }
+    } catch (_err) {
+      setFeedback("URLの棋譜データを復元できませんでした（サンプルを表示中）", true);
+    }
+    applyKifu(SAMPLE_KIFU, 0);
   }
 
   els.firstBtn.addEventListener("click", () => goToStep(0));
   els.prevBtn.addEventListener("click", () => goToStep(currentStep - 1));
   els.nextBtn.addEventListener("click", () => goToStep(currentStep + 1));
-  els.lastBtn.addEventListener("click", () => goToStep(kifu.actions.length));
+  els.lastBtn.addEventListener("click", () => goToStep(currentKifu.actions.length));
 
   els.stepSlider.addEventListener("input", (e) => {
     goToStep(Number(e.target.value));
@@ -131,7 +212,23 @@
     render();
   });
 
+  els.copyShareUrlBtn.addEventListener("click", handleCopyShareUrl);
+  els.loadShareUrlBtn.addEventListener("click", handleLoadFromInput);
+  els.resetSampleBtn.addEventListener("click", handleResetSample);
+
+  els.shareUrlInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      handleLoadFromInput();
+    }
+  });
+
+  window.addEventListener("hashchange", () => {
+    initFromHash();
+  });
+
   document.addEventListener("keydown", (e) => {
+    const activeTag = document.activeElement?.tagName;
+    if (activeTag === "INPUT" || activeTag === "TEXTAREA") return;
     if (e.key === "ArrowLeft") {
       goToStep(currentStep - 1);
     } else if (e.key === "ArrowRight") {
@@ -139,6 +236,5 @@
     }
   });
 
-  initLog();
-  render();
+  initFromHash();
 })();
