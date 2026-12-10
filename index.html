@@ -61,61 +61,15 @@
       margin-top: 8px;
       font-size: 0.9rem;
     }
-    .feedback.error {
-      color: #b91c1c;
-      font-weight: 600;
-    }
-    #urlInput, #ocrGeneratedUrl {
+    #ocrGeneratedUrl {
       width: 100%;
       box-sizing: border-box;
       padding: 8px;
       margin-top: 6px;
     }
-    #boardView {
-      display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 6px;
-      margin: 10px 0;
-    }
-    .viewer-card {
-      border: 1px solid #9ca3af;
-      border-radius: 6px;
-      padding: 8px;
-      text-align: center;
-      background: #fff;
-    }
-    .viewer-card.red { background: #fee2e2; border-color: #ef4444; }
-    .viewer-card.blue { background: #dbeafe; border-color: #3b82f6; }
-    .viewer-card.neutral { background: #f3f4f6; border-color: #9ca3af; }
-    .viewer-card.assassin { background: #111827; color: #ffffff; border-color: #000000; }
   </style>
 </head>
 <body>
-  <h1>コードネーム棋譜ビューア</h1>
-
-  <section id="shareUrlSection">
-    <h2>共有URLの読み込み・発行</h2>
-    <div class="row">
-      <button id="loadSampleBtn" type="button">サンプル棋譜を読み込む</button>
-      <button id="loadUrlBtn" type="button">URLから読み込む</button>
-      <button id="copyUrlBtn" type="button">共有URLをコピー</button>
-    </div>
-    <input id="urlInput" type="text" placeholder="共有URL（#d=...）またはハッシュ文字列を貼り付け" />
-    <div id="shareFeedback" class="feedback" aria-live="polite"></div>
-  </section>
-
-  <section id="viewerSection">
-    <h2>棋譜再生</h2>
-    <div id="turnStatus">先攻: - / ステップ: 0</div>
-    <div class="row">
-      <button id="prevStepBtn" type="button">前へ</button>
-      <button id="nextStepBtn" type="button">次へ</button>
-      <button id="resetStepBtn" type="button">最初へ</button>
-    </div>
-    <div id="boardView"></div>
-    <ol id="logList"></ol>
-  </section>
-
   <section id="kifuOcrSection">
     <h2>スクショから棋譜を読み取る（複数枚対応）</h2>
     <div class="row">
@@ -139,29 +93,28 @@
   </section>
 
   <script src="js/codec.js"></script>
-  <script src="js/viewer.js"></script>
   <script src="js/ocr-importer.js"></script>
   <script src="js/ocr-parser.js"></script>
   <script src="js/ocr-ui.js"></script>
   <script>
-    (() => {
-      if (!window.KifuOcrUi || typeof window.KifuOcrUi.createOcrController !== "function") return;
+    window.addEventListener("DOMContentLoaded", () => {
+      const progressEl = document.getElementById("ocrProgress");
+      if (!window.KifuImporter) {
+        if (progressEl) progressEl.textContent = "初期化エラー: js/ocr-importer.js が読み込まれていません";
+        return;
+      }
+      if (!window.KifuOcrParser) {
+        if (progressEl) progressEl.textContent = "初期化エラー: js/ocr-parser.js が読み込まれていません";
+        return;
+      }
+      if (!window.KifuOcrUi) {
+        if (progressEl) progressEl.textContent = "初期化エラー: js/ocr-ui.js が読み込まれていません";
+        return;
+      }
       window.KifuOcrUi.createOcrController({
-        dictWords: window.KifuCodec?.WORD_DICT || [],
-        onUrlGenerated: async (fullUrl, hash, kifu) => {
-          const urlInput = document.getElementById("urlInput");
-          if (urlInput) urlInput.value = fullUrl;
-          if (location.hash !== hash) {
-            location.hash = hash;
-          }
-          if (typeof window.loadKifuData === "function") {
-            window.loadKifuData(kifu);
-          } else if (typeof window.handleLoadFromInput === "function") {
-            await window.handleLoadFromInput(fullUrl);
-          }
-        }
+        dictWords: window.KifuCodec?.WORD_DICT || []
       });
-    })();
+    });
   </script>
 </body>
 </html>
