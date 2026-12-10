@@ -5,8 +5,7 @@
 
   const els = {
     board: document.getElementById("board"),
-    currentClue: document.getElementById("currentClue"),
-    turnStatus: document.getElementById("turnStatus"),
+    clueDisplay: document.getElementById("clueDisplay"),
     redRemaining: document.getElementById("redRemaining"),
     blueRemaining: document.getElementById("blueRemaining"),
     firstBtn: document.getElementById("firstBtn"),
@@ -18,10 +17,6 @@
     spymasterToggle: document.getElementById("spymasterToggle"),
     actionLog: document.getElementById("actionLog")
   };
-
-  function teamLabel(team) {
-    return team === "red" ? "赤チーム" : "青チーム";
-  }
 
   function initLog() {
     els.actionLog.innerHTML = "";
@@ -41,16 +36,31 @@
   function render() {
     const state = computeBoardAt(kifu, currentStep);
 
-    if (state.currentClue) {
-      els.currentClue.textContent =
-        `${teamLabel(state.currentClue.team)}：「${state.currentClue.word}」(${state.currentClue.count})`;
-    } else {
-      els.currentClue.textContent = "なし";
-    }
+    // ヒント・勝敗表示（1行・数字または勝者チームの1文字をチーム色に）
+    els.clueDisplay.innerHTML = "";
+    if (state.gameOverReason) {
+      const team = state.gameOverReason.winnerTeam;
+      const char = team === "red" ? "赤" : "青";
 
-    els.turnStatus.textContent = state.gameOverReason
-      ? `終了：${state.gameOverReason}`
-      : `${teamLabel(state.activeTeam)}のターン`;
+      const teamSpan = document.createElement("span");
+      teamSpan.className = `clue-count team-${team}`;
+      teamSpan.textContent = char;
+
+      els.clueDisplay.appendChild(teamSpan);
+      els.clueDisplay.appendChild(document.createTextNode("チームの勝利"));
+    } else {
+      const wordText = state.currentClue ? `${state.currentClue.word} ` : "";
+      const countVal = state.currentClue ? String(state.currentClue.count) : "―";
+
+      if (wordText) {
+        els.clueDisplay.appendChild(document.createTextNode(wordText));
+      }
+
+      const countSpan = document.createElement("span");
+      countSpan.className = `clue-count team-${state.activeTeam}`;
+      countSpan.textContent = countVal;
+      els.clueDisplay.appendChild(countSpan);
+    }
 
     els.redRemaining.textContent = String(state.redRemaining);
     els.blueRemaining.textContent = String(state.blueRemaining);
