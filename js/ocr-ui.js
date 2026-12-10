@@ -43,9 +43,12 @@
       const items = importer.getItems();
       els.imageList.innerHTML = "";
 
-      for (const item of items) {
+      items.forEach((item, idx) => {
         const row = document.createElement("div");
         row.className = "ocr-img-row";
+
+        const orderBadge = document.createElement("strong");
+        orderBadge.textContent = `スクショ #${idx + 1}`;
 
         const thumb = document.createElement("img");
         thumb.src = item.previewUrl;
@@ -53,19 +56,6 @@
         thumb.style.width = "64px";
         thumb.style.height = "64px";
         thumb.style.objectFit = "cover";
-
-        const kindSelect = document.createElement("select");
-        for (const [val, label] of [["board", "盤面"], ["log", "ログ"]]) {
-          const opt = document.createElement("option");
-          opt.value = val;
-          opt.textContent = label;
-          opt.selected = item.kind === val;
-          kindSelect.appendChild(opt);
-        }
-        kindSelect.addEventListener("change", () => {
-          importer.setKind(item.id, kindSelect.value);
-          renderImages();
-        });
 
         const upBtn = document.createElement("button");
         upBtn.type = "button";
@@ -94,9 +84,9 @@
         const status = document.createElement("span");
         status.textContent = `${item.name} [${item.status}]`;
 
-        row.append(thumb, kindSelect, upBtn, downBtn, delBtn, status);
+        row.append(orderBadge, thumb, upBtn, downBtn, delBtn, status);
         els.imageList.appendChild(row);
-      }
+      });
     }
 
     function renderBoardEditor() {
@@ -192,10 +182,14 @@
       });
     }
 
+    function hasValidBoard(cards) {
+      return Array.isArray(cards) && cards.some((c) => c && c.word);
+    }
+
     async function runOcrAll() {
       const parser = window.KifuOcrParser;
       if (!parser) {
-        setProgress("OCRエラー: js/ocr-parser.js が読み込まれていません。配置と構文を確認してください。");
+        setProgress("OCRエラー: js/ocr-parser.js が読み込まれていません。リポジトリの配置と反映を確認してください。");
         return;
       }
 
@@ -206,41 +200,32 @@
       }
 
       const logTexts = [];
+      let boardSet = false;
+
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
         item.status = "処理中";
         renderImages();
 
-        if (item.kind === "board" && typeof parser.parseBoardFromImage === "function") {
-          setProgress(`盤面OCR中 (${i + 1}/${items.length}): ${item.name}`);
-          state.cards = await parser.parseBoardFromImage(
+        if (typeof parser.parseScreenFromImage === "function") {
+          const result = await parser.parseScreenFromImage(
             item.processedDataUrl,
             dictWords,
             (info) => {
               const pct = Math.round((info.progress || 0) * 100);
-              setProgress(`盤面OCR中 (${i + 1}/${items.length}) ${item.name}: ${pct}%`);
+              const phaseLabel = info.phase === "log" ? "ログ差分" : "盤面";
+              setProgress(`OCR中 (${i + 1}/${items.length}) ${item.name} [${phaseLabel}]: ${pct}%`);
             }
           );
-        } else if (item.kind === "log" && typeof parser.recognizeGameLogFromImage === "function") {
-          setProgress(`ログOCR中 (${i + 1}/${items.length}): ${item.name}`);
-          const text = await parser.recognizeGameLogFromImage(item.processedDataUrl, (m) => {
-            const pct = Math.round((m.progress || 0) * 100);
-            setProgress(`ログOCR中 (${i + 1}/${items.length}) ${item.name}: ${pct}%`);
-          });
-          logTexts.push(text);
-        } else if (typeof parser.recognizeText === "function") {
-          setProgress(`OCR実行中 (${i + 1}/${items.length}): ${item.name}`);
-          const text = await parser.recognizeText(item.processedDataUrl, (m) => {
-            const pct = Math.round((m.progress || 0) * 100);
-            setProgress(`OCR実行中 (${i + 1}/${items.length}) ${item.name}: ${pct}%`);
-          });
-          if (item.kind === "board" && typeof parser.parseBoardFromText === "function") {
-            state.cards = parser.parseBoardFromText(text, dictWords);
-          } else {
-            logTexts.push(text);
+          if (result.logText) {
+            logTexts.push(result.logText);
+          }
+          if (!boardSet && hasValidBoard(result.cards)) {
+            state.cards = result.cards;
+            boardSet = true;
           }
         } else {
-          throw new Error("OCRメソッドが見つかりません");
+          throw new Error("parseScreenFromImage が見つかりません");
         }
 
         item.status = "完了";
@@ -252,7 +237,7 @@
 
       renderBoardEditor();
       renderActionEditor();
-      setProgress(`完了: 盤面25枚 / ログ${state.actions.length}件を抽出しました。`);
+      setProgress(`完了: ${items.length}枚から盤面25枚 / ログ差分${state.actions.length}件を結合しました。`);
     }
 
     async function buildShareUrl() {
