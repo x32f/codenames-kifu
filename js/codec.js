@@ -1,4 +1,16 @@
 (() => {
+  // よく使う単語・サンプル棋譜の単語を辞書化（0〜253番まで1バイトで表現可能）
+  const WORD_DICT = [
+    "列", "コート", "スポット", "バナナ", "サークル",
+    "アメリカ", "風", "アマゾン", "忍者", "キャンプ",
+    "イギリス", "火", "プラスチック", "宝", "スーパーヒーロー",
+    "教師", "海賊", "ラケット", "フランス", "象牙",
+    "ガス", "ポイント", "ライン", "リンゴ", "ハード",
+    "国", "森", "テニス", "職業", "ドラゴン"
+  ];
+
+  const WORD_TO_ID = new Map(WORD_DICT.map((w, idx) => [w, idx]));
+
   const COLOR_TO_NUM = {
     neutral: 0,
     red: 1,
@@ -55,26 +67,61 @@
     return bytes;
   }
 
-  // バイナリフォーマット (version 2):
-  // [0]: version (2)
-  // [1]: flags (bit0: firstTeam 0=red, 1=blue)
-  // [2..8]: 25 cards * 2 bits = 50 bits -> 7 bytes (packed little/big endian)
-  // [9..10]: wordCount (25)
-  // 続いて各単語: [byteLen (1 byte), ...utf8Bytes]
-  // 続いてアクション数: [actionCount (1 byte)]
-  // 各アクション:
-  //   guess (0):   [0x00 | teamBit(0x02), cardIndex(0..24)] -> 2 bytes
-  //   endTurn (1): [0x01 | teamBit(0x02)]                   -> 1 byte
-  //   clue (2):    [0x02 | teamBit(0x02), count(0..255), wordByteLen, ...utf8Bytes]
+  function encodeWord(word, encoder) {
+    const str = String(word ?? "");
+    const dictId = WORD_TO_ID.get(str);
+    if (dictId !== undefined && dictId < 254) {
+      return [new Uint8Array([dictId])];
+    }
+    const wBytes = encoder.encode(str);
+    const len = Math.min(255, wBytes.length);
+    return [new Uint8Array([254, len]), wBytes.subarray(0, len)];
+  }
+
+  function decodeWord(bytes, posRef, decoder) {
+    if (posRef.pos >= bytes.length) {
+      throw new Error("単語データが途中で切れています");
+    }
+    const idOrFlag = bytes[posRef.pos++];
+    if (idOrFlag < 254) {
+      const word = WORD_DICT[idOrFlag];
+      if (word === undefined) {
+        throw new Error("未知の単語辞書IDです");
+      }
+      return word;
+    }
+    if (posRef.pos >= bytes.length) {
+      throw new Error("単語長データが不足しています");
+    }
+    const len = bytes[posRef.pos++];
+    if (posRef.pos + len > bytes.length) {
+      throw new Error("単語文字列が途中で切れています");
+    }
+    const word = decoder.decode(bytes.subarray(posRef.pos, posRef.pos + len));
+    posRef.pos += len;
+    return word;
+  }
+
+  // version 3:
+  // [0]: version (3)
+  // [1]: bit0 = firstTeam (0=red, 1=blue)
+  // [2]: actionCount
+  // [3..9]: 25 cards * 2 bits = 50 bits (7 bytes)
+  // 続いて25枚の単語（辞書ID 0..253なら1バイト、それ以外は [254, len, ...utf8]）
+  // 続いてアクション列:
+  //   guess (0):   [0x00 | teamBit(0x02), cardIndex]
+  //   endTurn (1): [0x01 | teamBit(0x02)]
+  //   clue (2):    [0x02 | teamBit(0x02), count, ...encodeWord(word)]
   function packKifuToBytes(kifu) {
     const encoder = new TextEncoder();
     const parts = [];
 
-    const header = new Uint8Array(4);
-    header[0] = 2;
+    const actionLimit = Math.min(255, kifu.actions.length);
+    const header = new Uint8Array(3);
+    header[0] = 3;
     header[1] = (TEAM_TO_NUM[kifu.firstTeam] ?? 0) & 1;
+    header[2] = actionLimit;
 
-    // 25枚のカード色を2bitずつ7バイトに詰める
     const colorBytes = new Uint8Array(7);
     for (let i = 0; i < 25; i++) {
       const cVal = COLOR_TO_NUM[kifu.cards[i]?.color] ?? 0;
@@ -84,24 +131,17 @@
       if (shift >= 0) {
         colorBytes[byteIdx] |= (cVal & 3) << shift;
       } else {
-        // バイト境界をまたぐ場合（bitPos % 8 === 6）
         colorBytes[byteIdx] |= (cVal & 3) >> 1;
         colorBytes[byteIdx + 1] |= (cVal & 1) << 7;
       }
     }
 
-    header[2] = kifu.cards.length & 0xff;
-    header[3] = Math.min(255, kifu.actions.length);
-
     parts.push(header, colorBytes);
 
     for (let i = 0; i < 25; i++) {
-      const wBytes = encoder.encode(String(kifu.cards[i]?.word ?? ""));
-      const lenByte = new Uint8Array([Math.min(255, wBytes.length)]);
-      parts.push(lenByte, wBytes.subarray(0, 255));
+      parts.push(...encodeWord(kifu.cards[i]?.word, encoder));
     }
 
-    const actionLimit = Math.min(255, kifu.actions.length);
     for (let i = 0; i < actionLimit; i++) {
       const act = kifu.actions[i];
       const tBit = ((TEAM_TO_NUM[act.team] ?? 0) & 1) << 1;
@@ -111,11 +151,9 @@
       } else if (act.type === "endTurn") {
         parts.push(new Uint8Array([0x01 | tBit]));
       } else if (act.type === "clue") {
-        const clueBytes = encoder.encode(String(act.word ?? ""));
-        const cLen = Math.min(255, clueBytes.length);
         parts.push(
-          new Uint8Array([0x02 | tBit, Number(act.count) & 0xff, cLen]),
-          clueBytes.subarray(0, cLen)
+          new Uint8Array([0x02 | tBit, Number(act.count) & 0xff]),
+          ...encodeWord(act.word, encoder)
         );
       }
     }
@@ -131,24 +169,19 @@
   }
 
   function unpackBytesToKifu(bytes) {
-    if (!(bytes instanceof Uint8Array) || bytes.length < 11) {
+    if (!(bytes instanceof Uint8Array) || bytes.length < 10) {
       throw new Error("不正な棋譜データです");
     }
 
     const version = bytes[0];
-    if (version !== 2) {
+    if (version !== 3) {
       throw new Error("未対応の棋譜バージョンです");
     }
 
     const firstTeam = NUM_TO_TEAM[bytes[1] & 1] || "red";
-    const cardCount = bytes[2];
-    const actionCount = bytes[3];
+    const actionCount = bytes[2];
 
-    if (cardCount !== 25) {
-      throw new Error("カード数が25枚ではありません");
-    }
-
-    const colorBytes = bytes.subarray(4, 11);
+    const colorBytes = bytes.subarray(3, 10);
     const colors = [];
     for (let i = 0; i < 25; i++) {
       const bitPos = i * 2;
@@ -164,38 +197,37 @@
     }
 
     const decoder = new TextDecoder();
-    let pos = 11;
+    const posRef = { pos: 10 };
     const cards = [];
 
     for (let i = 0; i < 25; i++) {
-      if (pos >= bytes.length) throw new Error("カードデータが途中で切れています");
-      const wLen = bytes[pos++];
-      if (pos + wLen > bytes.length) throw new Error("単語データが途中で切れています");
-      const word = decoder.decode(bytes.subarray(pos, pos + wLen));
-      pos += wLen;
+      const word = decodeWord(bytes, posRef, decoder);
       cards.push({ index: i, word, color: colors[i] });
     }
 
     const actions = [];
     for (let i = 0; i < actionCount; i++) {
-      if (pos >= bytes.length) throw new Error("進行ログが途中で切れています");
-      const ctrl = bytes[pos++];
+      if (posRef.pos >= bytes.length) {
+        throw new Error("進行ログが途中で切れています");
+      }
+      const ctrl = bytes[posRef.pos++];
       const kind = ctrl & 0x03;
       const team = NUM_TO_TEAM[(ctrl >> 1) & 1] || "red";
 
       if (kind === 0) {
-        if (pos >= bytes.length) throw new Error("選択カード情報が不足しています");
-        const cardIndex = bytes[pos++];
+        if (posRef.pos >= bytes.length) {
+          throw new Error("選択カード情報が不足しています");
+        }
+        const cardIndex = bytes[posRef.pos++];
         actions.push({ type: "guess", team, cardIndex });
       } else if (kind === 1) {
         actions.push({ type: "endTurn", team });
       } else if (kind === 2) {
-        if (pos + 2 > bytes.length) throw new Error("ヒント情報が不足しています");
-        const count = bytes[pos++];
-        const cLen = bytes[pos++];
-        if (pos + cLen > bytes.length) throw new Error("ヒント単語が途中で切れています");
-        const word = decoder.decode(bytes.subarray(pos, pos + cLen));
-        pos += cLen;
+        if (posRef.pos >= bytes.length) {
+          throw new Error("ヒント数字が不足しています");
+        }
+        const count = bytes[posRef.pos++];
+        const word = decodeWord(bytes, posRef, decoder);
         actions.push({ type: "clue", team, word, count });
       } else {
         throw new Error("未知の操作種別です");
