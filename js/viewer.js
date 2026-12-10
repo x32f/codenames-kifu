@@ -24,7 +24,7 @@
     kifu.actions.forEach((act, idx) => {
       const li = document.createElement("li");
       li.dataset.step = String(idx + 1);
-      li.textContent = formatActionText(act);
+      li.textContent = formatActionText(act, kifu.cards);
       li.style.cursor = "pointer";
       li.addEventListener("click", () => goToStep(idx + 1));
       els.actionLog.appendChild(li);
