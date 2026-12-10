@@ -69,12 +69,6 @@
       els.clueDisplay.appendChild(document.createTextNode("チームのターン"));
     }
 
-      const countSpan = document.createElement("span");
-      countSpan.className = `clue-count team-${state.activeTeam}`;
-      countSpan.textContent = countVal;
-      els.clueDisplay.appendChild(countSpan);
-    }
-
     els.redRemaining.textContent = String(state.redRemaining);
     els.blueRemaining.textContent = String(state.blueRemaining);
 
