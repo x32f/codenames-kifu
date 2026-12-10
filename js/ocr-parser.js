@@ -60,7 +60,6 @@
     });
   }
 
-  // 割合指定（0〜1）で領域を切り出し、OCR向けに拡大・強調したCanvasを返す
   async function cropAndUpscale(imageSource, rect, scale = 2) {
     const img = await loadImageFromSource(imageSource);
     const sw = img.naturalWidth || img.width;
@@ -168,7 +167,6 @@
     return String(data?.text || "");
   }
 
-  // 盤面5x5を25マスに切り出して1マスずつOCRする
   async function parseBoardFromImage(imageSource, dictWords = [], onProgress) {
     const boardCanvas = await cropAndUpscale(
       imageSource,
@@ -224,7 +222,6 @@
     return cards;
   }
 
-  // GAME LOG 枠を切り出して拡大OCRする
   async function recognizeGameLogFromImage(imageSource, onProgress) {
     const logCanvas = await cropAndUpscale(
       imageSource,
@@ -234,31 +231,29 @@
     return recognizeText(logCanvas, onProgress);
   }
 
-  function parseBoardFromText(rawText, dictWords = []) {
-    const tokens = String(rawText || "")
-      .split(/\r?\n/)
-      .map((line) => normalizeToken(line))
-      .filter(Boolean);
-
-    const cards = [];
-    for (let i = 0; i < 25; i++) {
-      const token = tokens[i] || "";
-      const matched = matchDictionaryWord(token, dictWords);
-      cards.push({
-        index: i,
-        raw: token,
-        word: matched.word,
-        color: "neutral",
-        confidence: matched.score
-      });
+  async function parseScreenFromImage(imageSource, dictWords = [], onProgress) {
+    if (typeof onProgress === "function") {
+      onProgress({ phase: "log", progress: 0.05 });
     }
-    return cards;
+    const logText = await recognizeGameLogFromImage(imageSource, (m) => {
+      if (typeof onProgress === "function" && m && typeof m.progress === "number") {
+        onProgress({ phase: "log", progress: m.progress * 0.25 });
+      }
+    });
+
+    const cards = await parseBoardFromImage(imageSource, dictWords, (info) => {
+      if (typeof onProgress === "function") {
+        onProgress({ phase: "board", progress: 0.25 + (info.progress || 0) * 0.75 });
+      }
+    });
+
+    return { cards, logText };
   }
 
+  // 複数枚のスクロールログから重なり（重複・近似行）を削って差分を時系列順に結合する
   function mergeAndDedupeLogLines(logTextList) {
     const merged = [];
-    const recentWindow = [];
-    const WINDOW_SIZE = 12;
+    const seenNorms = [];
 
     for (const rawText of logTextList) {
       const lines = String(rawText || "")
@@ -272,7 +267,7 @@
           continue;
         }
 
-        const isDuplicate = recentWindow.some((prev) => {
+        const isDuplicate = seenNorms.some((prev) => {
           if (prev === norm) return true;
           const dist = levenshtein(prev, norm);
           const maxLen = Math.max(prev.length, norm.length, 1);
@@ -281,10 +276,7 @@
 
         if (!isDuplicate) {
           merged.push(line);
-          recentWindow.push(norm);
-          if (recentWindow.length > WINDOW_SIZE) {
-            recentWindow.shift();
-          }
+          seenNorms.push(norm);
         }
       }
     }
@@ -353,7 +345,7 @@
     recognizeText,
     parseBoardFromImage,
     recognizeGameLogFromImage,
-    parseBoardFromText,
+    parseScreenFromImage,
     mergeAndDedupeLogLines,
     parseActionsFromLogLines,
     matchDictionaryWord
