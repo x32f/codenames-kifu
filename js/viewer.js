@@ -19,6 +19,10 @@
     actionLog: document.getElementById("actionLog")
   };
 
+  function teamLabel(team) {
+    return team === "red" ? "赤チーム" : "青チーム";
+  }
+
   function initLog() {
     els.actionLog.innerHTML = "";
     kifu.actions.forEach((act, idx) => {
@@ -37,7 +41,6 @@
   function render() {
     const state = computeBoardAt(kifu, currentStep);
 
-    // ヒント表示
     if (state.currentClue) {
       els.currentClue.textContent =
         `${teamLabel(state.currentClue.team)}：「${state.currentClue.word}」(${state.currentClue.count})`;
@@ -45,16 +48,14 @@
       els.currentClue.textContent = "なし";
     }
 
-    // 手番・勝敗
     els.turnStatus.textContent = state.gameOverReason
       ? `終了：${state.gameOverReason}`
       : `${teamLabel(state.activeTeam)}のターン`;
 
-    // 残り枚数
     els.redRemaining.textContent = String(state.redRemaining);
     els.blueRemaining.textContent = String(state.blueRemaining);
 
-    // 25枚の盤面描画
+    // 25枚の盤面描画（単語のみ表示）
     els.board.innerHTML = "";
     state.cards.forEach((card) => {
       const div = document.createElement("div");
@@ -78,7 +79,6 @@
       els.board.appendChild(div);
     });
 
-    // コントロール同期
     els.stepSlider.max = String(state.totalSteps);
     els.stepSlider.value = String(state.step);
     els.stepCounter.textContent = `${state.step} / ${state.totalSteps} 手`;
@@ -88,7 +88,6 @@
     els.nextBtn.disabled = state.step >= state.totalSteps;
     els.lastBtn.disabled = state.step >= state.totalSteps;
 
-    // ログの現在手ハイライト
     const items = els.actionLog.querySelectorAll("li");
     items.forEach((li) => {
       const s = Number(li.dataset.step);
