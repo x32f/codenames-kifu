@@ -1,7 +1,0 @@
-codenames-kifu/
-├── index.html
-├── css/
-│   └── style.css
-└── js/
-    ├── state.js
-    └── viewer.js

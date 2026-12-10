@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>コードネーム棋譜ビューア（フェーズ1）</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="header">
+    <h1>コードネーム棋譜ビューア</h1>
+    <div class="view-options">
+      <label class="toggle">
+        <input type="checkbox" id="spymasterToggle" checked />
+        <span>スパイマスター視点（全カード色表示）</span>
+      </label>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="status-panel">
+      <div class="clue-box">
+        <div class="clue-label">現在のヒント</div>
+        <div id="currentClue" class="clue-value">―</div>
+      </div>
+      <div class="turn-box">
+        <div class="turn-label">手番 / 状況</div>
+        <div id="turnStatus" class="turn-value">―</div>
+      </div>
+      <div class="score-box">
+        <span class="score-red">赤残り: <strong id="redRemaining">-</strong></span>
+        <span class="score-blue">青残り: <strong id="blueRemaining">-</strong></span>
+      </div>
+    </section>
+
+    <section id="board" class="board" aria-label="5x5カード盤面"></section>
+
+    <section class="controls">
+      <div class="buttons">
+        <button id="firstBtn" type="button" title="初手 (Home)">|&lt; 初手</button>
+        <button id="prevBtn" type="button" title="一手戻す (←)">&lt; 一手戻す</button>
+        <button id="nextBtn" type="button" title="一手進む (→)">一手進む &gt;</button>
+        <button id="lastBtn" type="button" title="最終手 (End)">最終手 &gt;|</button>
+      </div>
+      <div class="scrubber">
+        <input id="stepSlider" type="range" min="0" max="0" value="0" />
+        <span id="stepCounter" class="step-counter">0 / 0 手</span>
+      </div>
+      <p class="shortcut-hint">ショートカット：<code>←</code> 一手戻す / <code>→</code> 一手進む</p>
+    </section>
+
+    <section class="log-panel">
+      <h2>進行ログ</h2>
+      <ol id="actionLog" class="action-log"></ol>
+    </section>
+  </main>
+
+  <script src="js/state.js"></script>
+  <script src="js/viewer.js"></script>
+</body>
+</html>
