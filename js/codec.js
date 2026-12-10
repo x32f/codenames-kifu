@@ -288,7 +288,6 @@
         const word = decodeWord(bytes, posRef);
         actions.push({ type: "clue", team, word, count });
       } else {
-        // kind === 3 の場合は1バイト読み飛ばして継続し、全体が落ちないようにする
         continue;
       }
     }
@@ -353,7 +352,7 @@
   }
 
   async function decodeKifuFromHash(hashStr) {
-    const raw = String(hashStr || "").trim();
+    const raw = String(input || hashStr || "").trim();
     if (!raw) return null;
     const cleaned = raw.startsWith("#") ? raw.slice(1) : raw;
     const params = new URLSearchParams(cleaned);
@@ -367,6 +366,7 @@
   }
 
   window.KifuCodec = {
+    WORD_DICT,
     encodeKifuToHash,
     decodeKifuFromHash,
     extractHashFromInput
