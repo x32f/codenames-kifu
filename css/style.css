@@ -67,32 +67,34 @@ body {
 }
 
 .status-panel {
-  display: grid;
-  grid-template-columns: 1.5fr 1fr auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
   gap: 12px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 14px 16px;
-  align-items: center;
+  padding: 14px 18px;
 }
 
-.clue-label,
-.turn-label {
-  font-size: 0.78rem;
-  color: var(--muted);
-}
-
-.clue-value {
+.clue-banner {
   font-size: 1.25rem;
   font-weight: 700;
-  margin-top: 2px;
+  line-height: 1.3;
+  color: var(--text);
 }
 
-.turn-value {
-  font-size: 1rem;
-  font-weight: 600;
-  margin-top: 2px;
+.clue-count {
+  font-weight: 700;
+}
+
+.clue-count.team-red {
+  color: var(--red-revealed);
+}
+
+.clue-count.team-blue {
+  color: var(--blue-revealed);
 }
 
 .score-box {
@@ -290,9 +292,6 @@ body {
 }
 
 @media (max-width: 640px) {
-  .status-panel {
-    grid-template-columns: 1fr;
-  }
   .board {
     gap: 6px;
   }
