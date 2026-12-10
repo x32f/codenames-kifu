@@ -36,7 +36,7 @@
   function render() {
     const state = computeBoardAt(kifu, currentStep);
 
-    // ヒント・勝敗表示（1行・数字または勝者チームの1文字をチーム色に）
+    // ヒント・勝敗・手番表示（1行・対象チームの1文字または数字をチーム色に）
     els.clueDisplay.innerHTML = "";
     if (state.gameOverReason) {
       const team = state.gameOverReason.winnerTeam;
@@ -48,13 +48,26 @@
 
       els.clueDisplay.appendChild(teamSpan);
       els.clueDisplay.appendChild(document.createTextNode("チームの勝利"));
-    } else {
-      const wordText = state.currentClue ? `${state.currentClue.word} ` : "";
-      const countVal = state.currentClue ? String(state.currentClue.count) : "―";
+    } else if (state.currentClue) {
+      els.clueDisplay.appendChild(
+        document.createTextNode(`${state.currentClue.word} `)
+      );
 
-      if (wordText) {
-        els.clueDisplay.appendChild(document.createTextNode(wordText));
-      }
+      const countSpan = document.createElement("span");
+      countSpan.className = `clue-count team-${state.activeTeam}`;
+      countSpan.textContent = String(state.currentClue.count);
+      els.clueDisplay.appendChild(countSpan);
+    } else {
+      const team = state.activeTeam;
+      const char = team === "red" ? "赤" : "青";
+
+      const teamSpan = document.createElement("span");
+      teamSpan.className = `clue-count team-${team}`;
+      teamSpan.textContent = char;
+
+      els.clueDisplay.appendChild(teamSpan);
+      els.clueDisplay.appendChild(document.createTextNode("チームのターン"));
+    }
 
       const countSpan = document.createElement("span");
       countSpan.className = `clue-count team-${state.activeTeam}`;
