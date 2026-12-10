@@ -3,71 +3,165 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>コードネーム棋譜ビューア</title>
-  <link rel="stylesheet" href="css/style.css" />
+  <title>コードネーム棋譜ビューア &amp; スクショ取込</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans CJK JP", sans-serif;
+      margin: 0;
+      padding: 16px;
+      line-height: 1.5;
+      color: #1f2937;
+      background: #f9fafb;
+    }
+    section {
+      background: #ffffff;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      padding: 14px;
+      margin-bottom: 16px;
+    }
+    h1, h2, h3 {
+      margin-top: 0;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .board-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(120px, 1fr));
+      gap: 8px;
+      margin-top: 8px;
+    }
+    @media (max-width: 720px) {
+      .board-grid {
+        grid-template-columns: repeat(2, minmax(130px, 1fr));
+      }
+    }
+    .ocr-card-cell, .ocr-img-row, .ocr-action-row {
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      padding: 8px;
+      background: #fcfcfd;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .ocr-card-cell input[type="text"] {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 4px 6px;
+    }
+    .feedback {
+      margin-top: 8px;
+      font-size: 0.9rem;
+    }
+    .feedback.error {
+      color: #b91c1c;
+      font-weight: 600;
+    }
+    #urlInput, #ocrGeneratedUrl {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 8px;
+      margin-top: 6px;
+    }
+    #boardView {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+      margin: 10px 0;
+    }
+    .viewer-card {
+      border: 1px solid #9ca3af;
+      border-radius: 6px;
+      padding: 8px;
+      text-align: center;
+      background: #fff;
+    }
+    .viewer-card.red { background: #fee2e2; border-color: #ef4444; }
+    .viewer-card.blue { background: #dbeafe; border-color: #3b82f6; }
+    .viewer-card.neutral { background: #f3f4f6; border-color: #9ca3af; }
+    .viewer-card.assassin { background: #111827; color: #ffffff; border-color: #000000; }
+  </style>
 </head>
 <body>
-  <header class="header">
-    <h1>コードネーム棋譜ビューア</h1>
-    <div class="view-options">
-      <label class="toggle">
-        <input type="checkbox" id="spymasterToggle" checked />
-        <span>スパイマスター視点（全カード色表示）</span>
-      </label>
+  <h1>コードネーム棋譜ビューア</h1>
+
+  <section id="shareUrlSection">
+    <h2>共有URLの読み込み・発行</h2>
+    <div class="row">
+      <button id="loadSampleBtn" type="button">サンプル棋譜を読み込む</button>
+      <button id="loadUrlBtn" type="button">URLから読み込む</button>
+      <button id="copyUrlBtn" type="button">共有URLをコピー</button>
     </div>
-  </header>
+    <input id="urlInput" type="text" placeholder="共有URL（#d=...）またはハッシュ文字列を貼り付け" />
+    <div id="shareFeedback" class="feedback" aria-live="polite"></div>
+  </section>
 
-  <main class="container">
-    <section class="status-panel">
-      <div id="clueDisplay" class="clue-banner">―</div>
-      <div class="score-box">
-        <span class="score-red">赤残り: <strong id="redRemaining">-</strong></span>
-        <span class="score-blue">青残り: <strong id="blueRemaining">-</strong></span>
-      </div>
-    </section>
+  <section id="viewerSection">
+    <h2>棋譜再生</h2>
+    <div id="turnStatus">先攻: - / ステップ: 0</div>
+    <div class="row">
+      <button id="prevStepBtn" type="button">前へ</button>
+      <button id="nextStepBtn" type="button">次へ</button>
+      <button id="resetStepBtn" type="button">最初へ</button>
+    </div>
+    <div id="boardView"></div>
+    <ol id="logList"></ol>
+  </section>
 
-    <section id="board" class="board" aria-label="5x5カード盤面"></section>
+  <section id="kifuOcrSection">
+    <h2>スクショから棋譜を読み取る（複数枚対応）</h2>
+    <div class="row">
+      <input id="ocrFileInput" type="file" accept="image/*" multiple />
+      <button id="ocrRunBtn" type="button">OCRで読み取る</button>
+    </div>
+    <div id="ocrProgress" class="feedback">待機中</div>
+    <div id="ocrImageList"></div>
 
-    <section class="controls">
-      <div class="buttons">
-        <button id="firstBtn" type="button" title="初手 (Home)">|&lt; 初手</button>
-        <button id="prevBtn" type="button" title="一手戻す (←)">&lt; 一手戻す</button>
-        <button id="nextBtn" type="button" title="一手進む (→)">一手進む &gt;</button>
-        <button id="lastBtn" type="button" title="最終手 (End)">最終手 &gt;|</button>
-      </div>
-      <div class="scrubber">
-        <input id="stepSlider" type="range" min="0" max="0" value="0" />
-        <span id="stepCounter" class="step-counter">0 / 0 手</span>
-      </div>
-      <p class="shortcut-hint">ショートカット：<code>←</code> 一手戻す / <code>→</code> 一手進む</p>
-    </section>
+    <h3>盤面（25枚）確認・修正</h3>
+    <div id="ocrBoardEditor" class="board-grid"></div>
 
-    <section class="log-panel">
-      <h2>進行ログ</h2>
-      <ol id="actionLog" class="action-log"></ol>
-    </section>
+    <h3>進行ログ確認・修正</h3>
+    <div id="ocrActionEditor"></div>
 
-    <section class="share-panel">
-      <h2>URL共有・読み込み</h2>
-      <div class="share-actions">
-        <button id="copyShareUrlBtn" type="button">共有URLをコピー</button>
-        <button id="resetSampleBtn" type="button">サンプルに戻す</button>
-        <span id="shareFeedback" class="share-feedback" role="status"></span>
-      </div>
-      <div class="load-row">
-        <input
-          id="shareUrlInput"
-          type="text"
-          placeholder="共有URL または #d=... を貼り付けて読み込み"
-          aria-label="共有URLまたはハッシュ入力"
-        />
-        <button id="loadShareUrlBtn" type="button">読み込む</button>
-      </div>
-    </section>
-  </main>
+    <h3>共有URL生成</h3>
+    <div class="row">
+      <button id="ocrBuildUrlBtn" type="button">この内容で共有URLを生成</button>
+    </div>
+    <input id="ocrGeneratedUrl" type="text" readonly placeholder="生成された共有URLがここに表示されます" />
+  </section>
 
-  <script src="js/state.js"></script>
   <script src="js/codec.js"></script>
   <script src="js/viewer.js"></script>
+  <script src="js/ocr-importer.js"></script>
+  <script src="js/ocr-parser.js"></script>
+  <script src="js/ocr-ui.js"></script>
+  <script>
+    (() => {
+      if (!window.KifuOcrUi || typeof window.KifuOcrUi.createOcrController !== "function") return;
+      window.KifuOcrUi.createOcrController({
+        dictWords: window.KifuCodec?.WORD_DICT || [],
+        onUrlGenerated: async (fullUrl, hash, kifu) => {
+          const urlInput = document.getElementById("urlInput");
+          if (urlInput) urlInput.value = fullUrl;
+          if (location.hash !== hash) {
+            location.hash = hash;
+          }
+          if (typeof window.loadKifuData === "function") {
+            window.loadKifuData(kifu);
+          } else if (typeof window.handleLoadFromInput === "function") {
+            await window.handleLoadFromInput(fullUrl);
+          }
+        }
+      });
+    })();
+  </script>
 </body>
 </html>
