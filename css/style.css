@@ -246,6 +246,72 @@ body {
   color: var(--muted);
 }
 
+.share-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.share-panel h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.share-actions button,
+.load-row button {
+  padding: 8px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.share-actions button:hover,
+.load-row button:hover {
+  background: #f9fafb;
+  border-color: #9ca3af;
+}
+
+.share-feedback {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.share-feedback.error {
+  color: var(--red-revealed);
+  font-weight: 600;
+}
+
+.load-row {
+  display: flex;
+  gap: 8px;
+}
+
+.load-row input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  font-size: 0.9rem;
+  color: var(--text);
+  background: var(--surface);
+}
+
 .log-panel {
   background: var(--surface);
   border: 1px solid var(--border);
