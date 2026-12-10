@@ -35,38 +35,38 @@ const SAMPLE_KIFU = {
   actions: [
     // 赤チーム: 国3 → アメリカ、フランス、イギリス
     { type: "clue", team: "red", word: "国", count: 3 },
-    { type: "guess", team: "red", cardIndex: 5 },  // アメリカ
-    { type: "guess", team: "red", cardIndex: 18 }, // フランス
-    { type: "guess", team: "red", cardIndex: 10 }, // イギリス
+    { type: "guess", team: "red", cardIndex: 5 },
+    { type: "guess", team: "red", cardIndex: 18 },
+    { type: "guess", team: "red", cardIndex: 10 },
     { type: "endTurn", team: "red" },
 
     // 青チーム: 森3 → アマゾン、バナナ、風
     { type: "clue", team: "blue", word: "森", count: 3 },
-    { type: "guess", team: "blue", cardIndex: 7 }, // アマゾン
-    { type: "guess", team: "blue", cardIndex: 3 }, // バナナ
-    { type: "guess", team: "blue", cardIndex: 6 }, // 風
+    { type: "guess", team: "blue", cardIndex: 7 },
+    { type: "guess", team: "blue", cardIndex: 3 },
+    { type: "guess", team: "blue", cardIndex: 6 },
     { type: "endTurn", team: "blue" },
 
     // 赤チーム: テニス4 → ラケット、コート、ポイント、サークル
     { type: "clue", team: "red", word: "テニス", count: 4 },
-    { type: "guess", team: "red", cardIndex: 17 }, // ラケット
-    { type: "guess", team: "red", cardIndex: 1 },  // コート
-    { type: "guess", team: "red", cardIndex: 21 }, // ポイント
-    { type: "guess", team: "red", cardIndex: 4 },  // サークル
+    { type: "guess", team: "red", cardIndex: 17 },
+    { type: "guess", team: "red", cardIndex: 1 },
+    { type: "guess", team: "red", cardIndex: 21 },
+    { type: "guess", team: "red", cardIndex: 4 },
     { type: "endTurn", team: "red" },
 
     // 青チーム: 職業3 → 忍者、海賊、キャンプ、スーパーヒーロー
     { type: "clue", team: "blue", word: "職業", count: 3 },
-    { type: "guess", team: "blue", cardIndex: 8 },  // 忍者
-    { type: "guess", team: "blue", cardIndex: 16 }, // 海賊
-    { type: "guess", team: "blue", cardIndex: 9 },  // キャンプ
-    { type: "guess", team: "blue", cardIndex: 14 }, // スーパーヒーロー
+    { type: "guess", team: "blue", cardIndex: 8 },
+    { type: "guess", team: "blue", cardIndex: 16 },
+    { type: "guess", team: "blue", cardIndex: 9 },
+    { type: "guess", team: "blue", cardIndex: 14 },
     { type: "endTurn", team: "blue" },
 
     // 赤チーム: ドラゴン2 → 宝、火
     { type: "clue", team: "red", word: "ドラゴン", count: 2 },
-    { type: "guess", team: "red", cardIndex: 13 }, // 宝
-    { type: "guess", team: "red", cardIndex: 11 }  // 火
+    { type: "guess", team: "red", cardIndex: 13 },
+    { type: "guess", team: "red", cardIndex: 11 }
   ]
 };
 
@@ -126,7 +126,7 @@ function computeBoardAt(kifu, step) {
 
   let redRevealed = 0;
   let blueRevealed = 0;
-  for (const [idx, _s] of revealedMap.entries()) {
+  for (const [idx] of revealedMap.entries()) {
     const c = kifu.cards[idx];
     if (c?.color === "red") redRevealed++;
     if (c?.color === "blue") blueRevealed++;
