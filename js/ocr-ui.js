@@ -10,7 +10,6 @@
   function createOcrController(options = {}) {
     const dictWords = Array.isArray(options.dictWords) ? options.dictWords : [];
     const importer = window.KifuImporter.createImporterState();
-    const parser = window.KifuOcrParser;
 
     const state = {
       firstTeam: "red",
@@ -115,8 +114,13 @@
         input.type = "text";
         input.value = card.word;
         input.addEventListener("change", () => {
-          const matched = parser.matchDictionaryWord(input.value, dictWords);
-          card.word = matched.word || input.value.trim();
+          const parser = window.KifuOcrParser;
+          if (parser && typeof parser.matchDictionaryWord === "function") {
+            const matched = parser.matchDictionaryWord(input.value, dictWords);
+            card.word = matched.word || input.value.trim();
+          } else {
+            card.word = input.value.trim();
+          }
           input.value = card.word;
         });
 
@@ -189,6 +193,12 @@
     }
 
     async function runOcrAll() {
+      const parser = window.KifuOcrParser;
+      if (!parser) {
+        setProgress("OCRエラー: js/ocr-parser.js が読み込まれていません。配置と構文を確認してください。");
+        return;
+      }
+
       const items = importer.getItems();
       if (!items.length) {
         setProgress("画像が選択されていません。");
@@ -198,17 +208,43 @@
       const logTexts = [];
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
-        setProgress(`OCR実行中 (${i + 1}/${items.length}): ${item.name}`);
-        const text = await parser.recognizeText(item.processedDataUrl, (m) => {
-          const pct = Math.round((m.progress || 0) * 100);
-          setProgress(`OCR実行中 (${i + 1}/${items.length}) ${item.name}: ${pct}%`);
-        });
+        item.status = "処理中";
+        renderImages();
 
-        if (item.kind === "board") {
-          state.cards = parser.parseBoardFromText(text, dictWords);
-        } else {
+        if (item.kind === "board" && typeof parser.parseBoardFromImage === "function") {
+          setProgress(`盤面OCR中 (${i + 1}/${items.length}): ${item.name}`);
+          state.cards = await parser.parseBoardFromImage(
+            item.processedDataUrl,
+            dictWords,
+            (info) => {
+              const pct = Math.round((info.progress || 0) * 100);
+              setProgress(`盤面OCR中 (${i + 1}/${items.length}) ${item.name}: ${pct}%`);
+            }
+          );
+        } else if (item.kind === "log" && typeof parser.recognizeGameLogFromImage === "function") {
+          setProgress(`ログOCR中 (${i + 1}/${items.length}): ${item.name}`);
+          const text = await parser.recognizeGameLogFromImage(item.processedDataUrl, (m) => {
+            const pct = Math.round((m.progress || 0) * 100);
+            setProgress(`ログOCR中 (${i + 1}/${items.length}) ${item.name}: ${pct}%`);
+          });
           logTexts.push(text);
+        } else if (typeof parser.recognizeText === "function") {
+          setProgress(`OCR実行中 (${i + 1}/${items.length}): ${item.name}`);
+          const text = await parser.recognizeText(item.processedDataUrl, (m) => {
+            const pct = Math.round((m.progress || 0) * 100);
+            setProgress(`OCR実行中 (${i + 1}/${items.length}) ${item.name}: ${pct}%`);
+          });
+          if (item.kind === "board" && typeof parser.parseBoardFromText === "function") {
+            state.cards = parser.parseBoardFromText(text, dictWords);
+          } else {
+            logTexts.push(text);
+          }
+        } else {
+          throw new Error("OCRメソッドが見つかりません");
         }
+
+        item.status = "完了";
+        renderImages();
       }
 
       const dedupedLines = parser.mergeAndDedupeLogLines(logTexts);
