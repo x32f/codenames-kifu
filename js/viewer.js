@@ -142,7 +142,10 @@
   async function handleCopyShareUrl() {
     try {
       const shareUrl = await buildShareUrl();
-      window.history.replaceState(null, "", `#d=${shareUrl.split("#d=")[1]}`);
+      const hashIdx = shareUrl.indexOf("#");
+      if (hashIdx >= 0) {
+        window.history.replaceState(null, "", shareUrl.slice(hashIdx));
+      }
 
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(shareUrl);
@@ -152,8 +155,9 @@
         els.shareUrlInput.select();
         setFeedback("URLを生成しました（入力欄からコピーしてください）");
       }
-    } catch (_err) {
-      setFeedback("共有URLの生成に失敗しました", true);
+    } catch (err) {
+      console.error("handleCopyShareUrl error:", err);
+      setFeedback(`共有URLの生成に失敗しました（${err?.message || "不明なエラー"}）`, true);
     }
   }
 
@@ -172,8 +176,9 @@
       window.history.replaceState(null, "", hash);
       applyKifu(decoded, 0);
       setFeedback("共有棋譜を読み込みました");
-    } catch (_err) {
-      setFeedback("不正な共有URLまたはデータです", true);
+    } catch (err) {
+      console.error("handleLoadFromInput error:", err);
+      setFeedback(`不正な共有URLまたはデータです（${err?.message || "不明なエラー"}）`, true);
     }
   }
 
@@ -192,8 +197,9 @@
         setFeedback("URLから棋譜を復元しました");
         return;
       }
-    } catch (_err) {
-      setFeedback("URLの棋譜データを復元できませんでした（サンプルを表示中）", true);
+    } catch (err) {
+      console.error("initFromHash error:", err);
+      setFeedback(`URLの棋譜データを復元できませんでした（${err?.message || "不明なエラー"}）`, true);
     }
     applyKifu(SAMPLE_KIFU, 0);
   }
