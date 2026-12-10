@@ -1,240 +1,193 @@
 (() => {
-  let currentKifu = SAMPLE_KIFU;
-  let currentStep = 0;
-  let isSpymasterView = true;
-
-  const els = {
-    board: document.getElementById("board"),
-    clueDisplay: document.getElementById("clueDisplay"),
-    redRemaining: document.getElementById("redRemaining"),
-    blueRemaining: document.getElementById("blueRemaining"),
-    firstBtn: document.getElementById("firstBtn"),
-    prevBtn: document.getElementById("prevBtn"),
-    nextBtn: document.getElementById("nextBtn"),
-    lastBtn: document.getElementById("lastBtn"),
-    stepSlider: document.getElementById("stepSlider"),
-    stepCounter: document.getElementById("stepCounter"),
-    spymasterToggle: document.getElementById("spymasterToggle"),
-    actionLog: document.getElementById("actionLog"),
-    copyShareUrlBtn: document.getElementById("copyShareUrlBtn"),
-    resetSampleBtn: document.getElementById("resetSampleBtn"),
-    shareFeedback: document.getElementById("shareFeedback"),
-    shareUrlInput: document.getElementById("shareUrlInput"),
-    loadShareUrlBtn: document.getElementById("loadShareUrlBtn")
+  const codec = window.KifuCodec;
+  const sampleKifu = window.SAMPLE_KIFU || {
+    startingTeam: "red",
+    cards: [],
+    actions: []
   };
 
-  function setFeedback(msg, isError = false) {
-    if (!els.shareFeedback) return;
-    els.shareFeedback.textContent = msg;
-    els.shareFeedback.classList.toggle("error", Boolean(isError));
+  let currentKifu = cloneKifu(sampleKifu);
+  let currentStep = 0;
+
+  const els = {
+    copyShareBtn: document.getElementById("copyShareBtn"),
+    resetSampleBtn: document.getElementById("resetSampleBtn"),
+    loadInput: document.getElementById("shareUrlInput"),
+    loadBtn: document.getElementById("loadShareBtn"),
+    shareStatus: document.getElementById("shareStatus")
+  };
+
+  function cloneKifu(kifu) {
+    return JSON.parse(JSON.stringify(kifu));
   }
 
-  function initLog() {
-    els.actionLog.innerHTML = "";
-    currentKifu.actions.forEach((act, idx) => {
-      const li = document.createElement("li");
-      li.dataset.step = String(idx + 1);
-      if (act.team === "red" || act.team === "blue") {
-        li.classList.add(`team-${act.team}`);
-      }
-      li.textContent = formatActionText(act, currentKifu.cards);
-      li.style.cursor = "pointer";
-      li.addEventListener("click", () => goToStep(idx + 1));
-      els.actionLog.appendChild(li);
-    });
+  function setShareStatus(message, isError = false) {
+    if (!els.shareStatus) return;
+    els.shareStatus.textContent = message;
+    els.shareStatus.classList.toggle("is-error", Boolean(isError));
   }
 
-  function render() {
-    const state = computeBoardAt(currentKifu, currentStep);
-
-    els.clueDisplay.innerHTML = "";
-    if (state.gameOverReason) {
-      const team = state.gameOverReason.winnerTeam;
-      const char = team === "red" ? "赤" : "青";
-
-      const teamSpan = document.createElement("span");
-      teamSpan.className = `clue-count team-${team}`;
-      teamSpan.textContent = char;
-
-      els.clueDisplay.appendChild(teamSpan);
-      els.clueDisplay.appendChild(document.createTextNode("チームの勝利"));
-    } else if (state.currentClue) {
-      els.clueDisplay.appendChild(
-        document.createTextNode(`${state.currentClue.word} `)
-      );
-
-      const countSpan = document.createElement("span");
-      countSpan.className = `clue-count team-${state.activeTeam}`;
-      countSpan.textContent = String(state.currentClue.count);
-      els.clueDisplay.appendChild(countSpan);
+  function setStep(step) {
+    if (!currentKifu || !Array.isArray(currentKifu.actions)) {
+      currentStep = 0;
     } else {
-      const team = state.activeTeam;
-      const char = team === "red" ? "赤" : "青";
-
-      const teamSpan = document.createElement("span");
-      teamSpan.className = `clue-count team-${team}`;
-      teamSpan.textContent = char;
-
-      els.clueDisplay.appendChild(teamSpan);
-      els.clueDisplay.appendChild(document.createTextNode("チームのターン"));
+      currentStep = Math.max(0, Math.min(step, currentKifu.actions.length));
     }
-
-    els.redRemaining.textContent = String(state.redRemaining);
-    els.blueRemaining.textContent = String(state.blueRemaining);
-
-    els.board.innerHTML = "";
-    state.cards.forEach((card) => {
-      const div = document.createElement("div");
-      div.className = "card";
-
-      if (card.revealed || isSpymasterView) {
-        div.classList.add(`color-${card.color}`);
-      }
-      if (card.revealed) {
-        div.classList.add("revealed");
-      }
-      if (card.isLastPicked) {
-        div.classList.add("last-picked");
-      }
-
-      const wordEl = document.createElement("div");
-      wordEl.className = "card-word";
-      wordEl.textContent = card.word;
-
-      div.appendChild(wordEl);
-      els.board.appendChild(div);
-    });
-
-    els.stepSlider.max = String(state.totalSteps);
-    els.stepSlider.value = String(state.step);
-    els.stepCounter.textContent = `${state.step} / ${state.totalSteps} 手`;
-
-    els.firstBtn.disabled = state.step <= 0;
-    els.prevBtn.disabled = state.step <= 0;
-    els.nextBtn.disabled = state.step >= state.totalSteps;
-    els.lastBtn.disabled = state.step >= state.totalSteps;
-
-    const items = els.actionLog.querySelectorAll("li");
-    items.forEach((li) => {
-      const s = Number(li.dataset.step);
-      li.classList.toggle("active-step", s === state.step);
-    });
+    if (typeof initLog === "function") {
+      initLog();
+    }
+    if (typeof render === "function") {
+      render();
+    }
   }
 
-  function goToStep(nextStep) {
-    currentStep = Math.max(0, Math.min(nextStep, currentKifu.actions.length));
-    render();
-  }
-
-  function applyKifu(kifuObj, step = 0) {
-    currentKifu = kifuObj;
-    currentStep = Math.max(0, Math.min(step, currentKifu.actions.length));
-    initLog();
-    render();
+  function applyKifu(kifu, step = 0) {
+    currentKifu = cloneKifu(kifu);
+    setStep(step);
   }
 
   async function buildShareUrl() {
-    const hash = await window.KifuCodec.encodeKifuToHash(currentKifu);
+    if (!codec || typeof codec.encodeKifuToHash !== "function") {
+      throw new Error("エンコーダが利用できません");
+    }
+    const hash = await codec.encodeKifuToHash(currentKifu);
+    const normalizedHash = hash.startsWith("#") ? hash : `#${hash}`;
     const base = `${window.location.origin}${window.location.pathname}`;
-    return `${base}${hash}`;
+    return `${base}${normalizedHash}`;
+  }
+
+  function extractKHash(input) {
+    if (typeof input !== "string") return "";
+    const trimmed = input.trim();
+    if (!trimmed || trimmed === "#") return "";
+
+    const hashIdx = trimmed.indexOf("#");
+    const rawHash = hashIdx !== -1 ? trimmed.slice(hashIdx + 1) : trimmed;
+    if (!rawHash) return "";
+
+    const clean = rawHash.startsWith("k=") ? rawHash.slice(2) : rawHash;
+    if (!clean) return "";
+    return `#k=${clean}`;
   }
 
   async function handleCopyShareUrl() {
     try {
       const shareUrl = await buildShareUrl();
-      window.history.replaceState(null, "", `#d=${shareUrl.split("#d=")[1]}`);
+      const hashIdx = shareUrl.indexOf("#");
+      if (hashIdx !== -1) {
+        window.history.replaceState(null, "", shareUrl.slice(hashIdx));
+      }
 
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(shareUrl);
-        setFeedback("共有URLをコピーしました");
+        setShareStatus("共有URL（#k=）をコピーしました", false);
       } else {
-        els.shareUrlInput.value = shareUrl;
-        els.shareUrlInput.select();
-        setFeedback("URLを生成しました（入力欄からコピーしてください）");
+        setShareStatus("URLを更新しました。アドレスバーからコピーしてください", false);
       }
-    } catch (_err) {
-      setFeedback("共有URLの生成に失敗しました", true);
+    } catch (err) {
+      setShareStatus(
+        `共有URLの作成に失敗しました：${err && err.message ? err.message : "不明なエラー"}`,
+        true
+      );
     }
   }
 
-  async function handleLoadFromInput() {
-    const hash = window.KifuCodec.extractHashFromInput(els.shareUrlInput.value);
-    if (!hash || hash === "#d=") {
-      setFeedback("共有URLまたはハッシュを入力してください", true);
+  async function loadFromHashString(rawInput, { fromInitialLoad = false } = {}) {
+    const kHash = extractKHash(rawInput);
+
+    // プレーンURLなどハッシュが空の場合はエラーを出さず初期サンプルを維持
+    if (!kHash) {
+      if (fromInitialLoad) {
+        setShareStatus("", false);
+      }
+      return false;
+    }
+
+    if (!codec || typeof codec.decodeKifuFromHash !== "function") {
+      setShareStatus("デコーダが利用できません", true);
+      return false;
+    }
+
+    try {
+      const decoded = await codec.decodeKifuFromHash(kHash);
+      applyKifu(decoded, 0);
+
+      if (window.location.hash !== kHash) {
+        window.history.replaceState(null, "", kHash);
+      }
+      setShareStatus("", false);
+      return true;
+    } catch (err) {
+      const reason = err && err.message ? err.message : "不明なエラー";
+      if (fromInitialLoad) {
+        applyKifu(sampleKifu, 0);
+        setShareStatus(
+          `URLの棋譜データを復元できませんでした（サンプルを表示中）：${reason}`,
+          true
+        );
+      } else {
+        setShareStatus(`不正な共有URLまたはデータです：${reason}`, true);
+      }
+      return false;
+    }
+  }
+
+  async function handleLoadInput() {
+    const value = els.loadInput ? els.loadInput.value : "";
+    if (!value || !value.trim()) {
+      setShareStatus("共有URL または #k=... を貼り付けてください", true);
       return;
     }
-    try {
-      const decoded = await window.KifuCodec.decodeKifuFromHash(hash);
-      if (!decoded) {
-        setFeedback("棋譜データを読み込めませんでした", true);
-        return;
-      }
-      window.history.replaceState(null, "", hash);
-      applyKifu(decoded, 0);
-      setFeedback("共有棋譜を読み込みました");
-    } catch (err) {
-      setFeedback(`不正な共有URLまたはデータです：${err?.message || err}`, true);
-    }
+    await loadFromHashString(value, { fromInitialLoad: false });
   }
 
   function handleResetSample() {
-    window.history.replaceState(null, "", window.location.pathname);
-    els.shareUrlInput.value = "";
-    applyKifu(SAMPLE_KIFU, 0);
-    setFeedback("サンプル棋譜に戻しました");
+    applyKifu(sampleKifu, 0);
+    if (window.location.hash) {
+      window.history.replaceState(
+        null,
+        "",
+        `${window.location.pathname}${window.location.search}`
+      );
+    }
+    if (els.loadInput) {
+      els.loadInput.value = "";
+    }
+    setShareStatus("", false);
   }
 
-  async function initFromHash() {
-    try {
-      const decoded = await window.KifuCodec.decodeKifuFromHash(window.location.hash);
-      if (decoded) {
-        applyKifu(decoded, 0);
-        setFeedback("URLから棋譜を復元しました");
-        return;
-      }
-    } catch (_err) {
-      setFeedback("URLの棋譜データを復元できませんでした（サンプルを表示中）", true);
+  function bindEvents() {
+    if (els.copyShareBtn) {
+      els.copyShareBtn.addEventListener("click", handleCopyShareUrl);
     }
-    applyKifu(SAMPLE_KIFU, 0);
+    if (els.resetSampleBtn) {
+      els.resetSampleBtn.addEventListener("click", handleResetSample);
+    }
+    if (els.loadBtn) {
+      els.loadBtn.addEventListener("click", handleLoadInput);
+    }
+    if (els.loadInput) {
+      els.loadInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          handleLoadInput();
+        }
+      });
+    }
+    window.addEventListener("hashchange", () => {
+      loadFromHashString(window.location.hash, { fromInitialLoad: false });
+    });
   }
 
-  els.firstBtn.addEventListener("click", () => goToStep(0));
-  els.prevBtn.addEventListener("click", () => goToStep(currentStep - 1));
-  els.nextBtn.addEventListener("click", () => goToStep(currentStep + 1));
-  els.lastBtn.addEventListener("click", () => goToStep(currentKifu.actions.length));
+  async function init() {
+    bindEvents();
+    applyKifu(sampleKifu, 0);
+    await loadFromHashString(window.location.hash, { fromInitialLoad: true });
+  }
 
-  els.stepSlider.addEventListener("input", (e) => {
-    goToStep(Number(e.target.value));
-  });
-
-  els.spymasterToggle.addEventListener("change", (e) => {
-    isSpymasterView = e.target.checked;
-    render();
-  });
-
-  els.copyShareUrlBtn.addEventListener("click", handleCopyShareUrl);
-  els.loadShareUrlBtn.addEventListener("click", handleLoadFromInput);
-  els.resetSampleBtn.addEventListener("click", handleResetSample);
-
-  els.shareUrlInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      handleLoadFromInput();
-    }
-  });
-
-  window.addEventListener("hashchange", () => {
-    initFromHash();
-  });
-
-  document.addEventListener("keydown", (e) => {
-    const activeTag = document.activeElement?.tagName;
-    if (activeTag === "INPUT" || activeTag === "TEXTAREA") return;
-    if (e.key === "ArrowLeft") {
-      goToStep(currentStep - 1);
-    } else if (e.key === "ArrowRight") {
-      goToStep(currentStep + 1);
-    }
-  });
-
-  initFromHash();
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
 })();
