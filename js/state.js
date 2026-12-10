@@ -63,10 +63,11 @@ const SAMPLE_KIFU = {
     { type: "guess", team: "blue", cardIndex: 14 },
     { type: "endTurn", team: "blue" },
 
-    // 赤チーム: ドラゴン2 → 宝、火
+    // 赤チーム: ドラゴン2 → 宝、火、ハード
     { type: "clue", team: "red", word: "ドラゴン", count: 2 },
     { type: "guess", team: "red", cardIndex: 13 },
-    { type: "guess", team: "red", cardIndex: 11 }
+    { type: "guess", team: "red", cardIndex: 11 },
+    { type: "guess", team: "red", cardIndex: 24 }
   ]
 };
 
