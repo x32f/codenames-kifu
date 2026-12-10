@@ -78,14 +78,14 @@ function formatActionText(action, cards = SAMPLE_KIFU.cards) {
   if (!action) return "初期状態";
   switch (action.type) {
     case "clue":
-      return `${teamLabel(action.team)} ヒント：「${action.word}」${action.count}`;
+      return `ヒント：「${action.word}」${action.count}`;
     case "guess": {
       const card = cards[action.cardIndex];
       const word = card ? card.word : `#${action.cardIndex + 1}`;
-      return `${teamLabel(action.team)} カード選択：${word}`;
+      return `カード選択：${word}`;
     }
     case "endTurn":
-      return `${teamLabel(action.team)} ターン終了`;
+      return "ターン終了";
     default:
       return "不明な操作";
   }
