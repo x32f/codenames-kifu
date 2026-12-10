@@ -70,10 +70,6 @@ const SAMPLE_KIFU = {
   ]
 };
 
-function teamLabel(team) {
-  return team === "red" ? "赤チーム" : "青チーム";
-}
-
 function formatActionText(action, cards = SAMPLE_KIFU.cards) {
   if (!action) return "初期状態";
   switch (action.type) {
@@ -119,8 +115,8 @@ function computeBoardAt(kifu, step) {
       lastPickedIndex = act.cardIndex;
 
       if (card?.color === "assassin") {
-        const winner = act.team === "red" ? "青チーム" : "赤チーム";
-        gameOverReason = `暗殺者カード選択（${winner}の勝利）`;
+        const winnerTeam = act.team === "red" ? "blue" : "red";
+        gameOverReason = { winnerTeam };
       }
     } else if (act.type === "endTurn") {
       activeTeam = act.team === "red" ? "blue" : "red";
@@ -140,9 +136,9 @@ function computeBoardAt(kifu, step) {
   const blueRemaining = Math.max(0, blueTotal - blueRevealed);
 
   if (!gameOverReason && redRemaining === 0) {
-    gameOverReason = "赤チームが全カードをめくり勝利";
+    gameOverReason = { winnerTeam: "red" };
   } else if (!gameOverReason && blueRemaining === 0) {
-    gameOverReason = "青チームが全カードをめくり勝利";
+    gameOverReason = { winnerTeam: "blue" };
   }
 
   const cards = kifu.cards.map((card) => ({
