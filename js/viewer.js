@@ -24,6 +24,9 @@
     kifu.actions.forEach((act, idx) => {
       const li = document.createElement("li");
       li.dataset.step = String(idx + 1);
+      if (act.team === "red" || act.team === "blue") {
+        li.classList.add(`team-${act.team}`);
+      }
       li.textContent = formatActionText(act, kifu.cards);
       li.style.cursor = "pointer";
       li.addEventListener("click", () => goToStep(idx + 1));
@@ -71,22 +74,7 @@
       wordEl.className = "card-word";
       wordEl.textContent = card.word;
 
-      const metaEl = document.createElement("div");
-      metaEl.className = "card-meta";
-      if (card.revealed) {
-        metaEl.textContent = `${card.revealedStep}手目で公開`;
-      } else if (isSpymasterView) {
-        const colorName = {
-          red: "赤",
-          blue: "青",
-          neutral: "中立",
-          assassin: "暗殺者"
-        }[card.color];
-        metaEl.textContent = colorName;
-      }
-
       div.appendChild(wordEl);
-      div.appendChild(metaEl);
       els.board.appendChild(div);
     });
 
