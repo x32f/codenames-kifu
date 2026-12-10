@@ -1,13 +1,18 @@
 (() => {
-  // よく使う単語・サンプル棋譜の単語を辞書化（0〜253番まで1バイトで表現可能）
-  const WORD_DICT = [
-    "列", "コート", "スポット", "バナナ", "サークル",
-    "アメリカ", "風", "アマゾン", "忍者", "キャンプ",
-    "イギリス", "火", "プラスチック", "宝", "スーパーヒーロー",
-    "教師", "海賊", "ラケット", "フランス", "象牙",
-    "ガス", "ポイント", "ライン", "リンゴ", "ハード",
-    "国", "森", "テニス", "職業", "ドラゴン"
-  ];
+  const rawDict = Array.isArray(window.CODENAMES_WORD_DICT)
+    ? window.CODENAMES_WORD_DICT
+    : [];
+
+  // 重複を除外しつつ順序を維持（最大32,768語まで対応）
+  const WORD_DICT = [];
+  const seenWords = new Set();
+  for (const w of rawDict) {
+    const str = String(w ?? "");
+    if (!str || seenWords.has(str)) continue;
+    seenWords.add(str);
+    WORD_DICT.push(str);
+    if (WORD_DICT.length >= 32768) break;
+  }
 
   const WORD_TO_ID = new Map(WORD_DICT.map((w, idx) => [w, idx]));
 
@@ -67,29 +72,55 @@
     return bytes;
   }
 
+  // 辞書ID符号化:
+  // - id < 128: 1バイト [id] (0x00..0x7f)
+  // - 128 <= id < 32896: 2バイト [0x80 | (rel >> 8), rel & 0xff] where rel = id - 128 (0x80..0xfe)
+  // - 辞書外: [0xff, utf8Len, ...utf8Bytes]
   function encodeWord(word, encoder) {
     const str = String(word ?? "");
     const dictId = WORD_TO_ID.get(str);
-    if (dictId !== undefined && dictId < 254) {
-      return [new Uint8Array([dictId])];
+    if (dictId !== undefined) {
+      if (dictId < 128) {
+        return [new Uint8Array([dictId])];
+      }
+      const rel = dictId - 128;
+      if (rel < 32768) {
+        return [new Uint8Array([0x80 | ((rel >> 8) & 0x7f), rel & 0xff])];
+      }
     }
     const wBytes = encoder.encode(str);
     const len = Math.min(255, wBytes.length);
-    return [new Uint8Array([254, len]), wBytes.subarray(0, len)];
+    return [new Uint8Array([0xff, len]), wBytes.subarray(0, len)];
   }
 
   function decodeWord(bytes, posRef, decoder) {
     if (posRef.pos >= bytes.length) {
       throw new Error("単語データが途中で切れています");
     }
-    const idOrFlag = bytes[posRef.pos++];
-    if (idOrFlag < 254) {
-      const word = WORD_DICT[idOrFlag];
+    const first = bytes[posRef.pos++];
+
+    if (first < 0x80) {
+      const word = WORD_DICT[first];
       if (word === undefined) {
-        throw new Error("未知の単語辞書IDです");
+        throw new Error("未知の1バイト単語辞書IDです");
       }
       return word;
     }
+
+    if (first < 0xff) {
+      if (posRef.pos >= bytes.length) {
+        throw new Error("2バイト単語辞書IDが不足しています");
+      }
+      const second = bytes[posRef.pos++];
+      const rel = ((first & 0x7f) << 8) | second;
+      const dictId = 128 + rel;
+      const word = WORD_DICT[dictId];
+      if (word === undefined) {
+        throw new Error("未知の2バイト単語辞書IDです（辞書不一致の可能性）");
+      }
+      return word;
+    }
+
     if (posRef.pos >= bytes.length) {
       throw new Error("単語長データが不足しています");
     }
@@ -102,23 +133,13 @@
     return word;
   }
 
-  // version 3:
-  // [0]: version (3)
-  // [1]: bit0 = firstTeam (0=red, 1=blue)
-  // [2]: actionCount
-  // [3..9]: 25 cards * 2 bits = 50 bits (7 bytes)
-  // 続いて25枚の単語（辞書ID 0..253なら1バイト、それ以外は [254, len, ...utf8]）
-  // 続いてアクション列:
-  //   guess (0):   [0x00 | teamBit(0x02), cardIndex]
-  //   endTurn (1): [0x01 | teamBit(0x02)]
-  //   clue (2):    [0x02 | teamBit(0x02), count, ...encodeWord(word)]
   function packKifuToBytes(kifu) {
     const encoder = new TextEncoder();
     const parts = [];
 
     const actionLimit = Math.min(255, kifu.actions.length);
     const header = new Uint8Array(3);
-    header[0] = 3;
+    header[0] = 4; // version 4 (800語可変長辞書対応)
     header[1] = (TEAM_TO_NUM[kifu.firstTeam] ?? 0) & 1;
     header[2] = actionLimit;
 
@@ -174,7 +195,7 @@
     }
 
     const version = bytes[0];
-    if (version !== 3) {
+    if (version !== 4) {
       throw new Error("未対応の棋譜バージョンです");
     }
 
