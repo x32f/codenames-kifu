@@ -2,53 +2,71 @@ const SAMPLE_KIFU = {
   version: 1,
   firstTeam: "red",
   cards: [
-    { index: 0, word: "リンゴ", color: "red" },
-    { index: 1, word: "銀河", color: "blue" },
-    { index: 2, word: "鍵", color: "neutral" },
-    { index: 3, word: "バナナ", color: "red" },
-    { index: 4, word: "影", color: "assassin" },
+    { index: 0, word: "列", color: "neutral" },
+    { index: 1, word: "コート", color: "red" },
+    { index: 2, word: "スポット", color: "blue" },
+    { index: 3, word: "バナナ", color: "blue" },
+    { index: 4, word: "サークル", color: "neutral" },
 
-    { index: 5, word: "海賊", color: "blue" },
-    { index: 6, word: "時計", color: "neutral" },
-    { index: 7, word: "イチゴ", color: "red" },
-    { index: 8, word: "彗星", color: "blue" },
-    { index: 9, word: "橋", color: "neutral" },
+    { index: 5, word: "アメリカ", color: "red" },
+    { index: 6, word: "風", color: "neutral" },
+    { index: 7, word: "アマゾン", color: "blue" },
+    { index: 8, word: "忍者", color: "blue" },
+    { index: 9, word: "キャンプ", color: "blue" },
 
-    { index: 10, word: "森林", color: "blue" },
-    { index: 11, word: "氷山", color: "neutral" },
-    { index: 12, word: "王冠", color: "red" },
-    { index: 13, word: "羅針盤", color: "blue" },
-    { index: 14, word: "砂漠", color: "neutral" },
+    { index: 10, word: "イギリス", color: "red" },
+    { index: 11, word: "火", color: "red" },
+    { index: 12, word: "プラスチック", color: "neutral" },
+    { index: 13, word: "宝", color: "red" },
+    { index: 14, word: "スーパーヒーロー", color: "blue" },
 
-    { index: 15, word: "灯台", color: "red" },
-    { index: 16, word: "雷", color: "blue" },
-    { index: 17, word: "枕", color: "neutral" },
-    { index: 18, word: "火山", color: "red" },
-    { index: 19, word: "望遠鏡", color: "blue" },
+    { index: 15, word: "教師", color: "blue" },
+    { index: 16, word: "海賊", color: "blue" },
+    { index: 17, word: "ラケット", color: "red" },
+    { index: 18, word: "フランス", color: "red" },
+    { index: 19, word: "象牙", color: "assassin" },
 
-    { index: 20, word: "鏡", color: "neutral" },
-    { index: 21, word: "船長", color: "red" },
-    { index: 22, word: "雪原", color: "blue" },
-    { index: 23, word: "地図", color: "red" },
-    { index: 24, word: "歯車", color: "neutral" }
+    { index: 20, word: "ガス", color: "neutral" },
+    { index: 21, word: "ポイント", color: "red" },
+    { index: 22, word: "ライン", color: "neutral" },
+    { index: 23, word: "リンゴ", color: "neutral" },
+    { index: 24, word: "ハード", color: "red" }
   ],
   actions: [
-    { type: "clue", team: "red", word: "果物", count: 2 },
-    { type: "guess", team: "red", cardIndex: 0 },
-    { type: "guess", team: "red", cardIndex: 3 },
+    // 赤チーム: 国3 → アメリカ、フランス、イギリス
+    { type: "clue", team: "red", word: "国", count: 3 },
+    { type: "guess", team: "red", cardIndex: 5 },  // アメリカ
+    { type: "guess", team: "red", cardIndex: 18 }, // フランス
+    { type: "guess", team: "red", cardIndex: 10 }, // イギリス
     { type: "endTurn", team: "red" },
 
-    { type: "clue", team: "blue", word: "宇宙", count: 2 },
-    { type: "guess", team: "blue", cardIndex: 1 },
-    { type: "guess", team: "blue", cardIndex: 8 },
+    // 青チーム: 森3 → アマゾン、バナナ、風
+    { type: "clue", team: "blue", word: "森", count: 3 },
+    { type: "guess", team: "blue", cardIndex: 7 }, // アマゾン
+    { type: "guess", team: "blue", cardIndex: 3 }, // バナナ
+    { type: "guess", team: "blue", cardIndex: 6 }, // 風
     { type: "endTurn", team: "blue" },
 
-    { type: "clue", team: "red", word: "王族", count: 1 },
-    { type: "guess", team: "red", cardIndex: 12 },
+    // 赤チーム: テニス4 → ラケット、コート、ポイント、サークル
+    { type: "clue", team: "red", word: "テニス", count: 4 },
+    { type: "guess", team: "red", cardIndex: 17 }, // ラケット
+    { type: "guess", team: "red", cardIndex: 1 },  // コート
+    { type: "guess", team: "red", cardIndex: 21 }, // ポイント
+    { type: "guess", team: "red", cardIndex: 4 },  // サークル
     { type: "endTurn", team: "red" },
 
-    { type: "clue", team: "blue", word: "自然", count: 1 },
-    { type: "guess", team: "blue", cardIndex: 10 }
+    // 青チーム: 職業3 → 忍者、海賊、キャンプ、スーパーヒーロー
+    { type: "clue", team: "blue", word: "職業", count: 3 },
+    { type: "guess", team: "blue", cardIndex: 8 },  // 忍者
+    { type: "guess", team: "blue", cardIndex: 16 }, // 海賊
+    { type: "guess", team: "blue", cardIndex: 9 },  // キャンプ
+    { type: "guess", team: "blue", cardIndex: 14 }, // スーパーヒーロー
+    { type: "endTurn", team: "blue" },
+
+    // 赤チーム: ドラゴン2 → 宝、火
+    { type: "clue", team: "red", word: "ドラゴン", count: 2 },
+    { type: "guess", team: "red", cardIndex: 13 }, // 宝
+    { type: "guess", team: "red", cardIndex: 11 }  // 火
   ]
 };
 
@@ -56,13 +74,16 @@ function teamLabel(team) {
   return team === "red" ? "赤チーム" : "青チーム";
 }
 
-function formatActionText(action) {
+function formatActionText(action, cards = SAMPLE_KIFU.cards) {
   if (!action) return "初期状態";
   switch (action.type) {
     case "clue":
-      return `${teamLabel(action.team)} ヒント：「${action.word}」(${action.count})`;
-    case "guess":
-      return `${teamLabel(action.team)} カード選択（#${action.cardIndex + 1}）`;
+      return `${teamLabel(action.team)} ヒント：「${action.word}」${action.count}`;
+    case "guess": {
+      const card = cards[action.cardIndex];
+      const word = card ? card.word : `#${action.cardIndex + 1}`;
+      return `${teamLabel(action.team)} カード選択：${word}`;
+    }
     case "endTurn":
       return `${teamLabel(action.team)} ターン終了`;
     default:
@@ -73,7 +94,7 @@ function formatActionText(action) {
 function computeBoardAt(kifu, step) {
   const clampedStep = Math.max(0, Math.min(step, kifu.actions.length));
 
-  const revealedMap = new Map(); // cardIndex -> revealedStep
+  const revealedMap = new Map();
   let currentClue = null;
   let activeTeam = kifu.firstTeam;
   let lastPickedIndex = null;
