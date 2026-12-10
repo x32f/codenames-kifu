@@ -172,8 +172,8 @@
       window.history.replaceState(null, "", hash);
       applyKifu(decoded, 0);
       setFeedback("共有棋譜を読み込みました");
-    } catch (_err) {
-      setFeedback("不正な共有URLまたはデータです", true);
+    } catch (err) {
+      setFeedback(`不正な共有URLまたはデータです：${err?.message || err}`, true);
     }
   }
 
