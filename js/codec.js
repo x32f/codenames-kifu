@@ -3,85 +3,55 @@
     ? window.CODENAMES_WORD_DICT
     : [];
 
-  // 重複を除外しつつ順序を維持（最大32,768語まで対応）
-  const WORD_DICT = [];
-  const seenWords = new Set();
+  // 重複を除去しつつインデックス順を保持した辞書（最大32,896語まで対応）
+  const dictWords = [];
+  const wordToId = new Map();
   for (const w of rawDict) {
-    const str = String(w ?? "");
-    if (!str || seenWords.has(str)) continue;
-    seenWords.add(str);
-    WORD_DICT.push(str);
-    if (WORD_DICT.length >= 32768) break;
+    if (typeof w === "string" && w.length > 0 && !wordToId.has(w)) {
+      wordToId.set(w, dictWords.length);
+      dictWords.push(w);
+    }
   }
 
-  const WORD_TO_ID = new Map(WORD_DICT.map((w, idx) => [w, idx]));
+  const MAX_DICT_WORDS = 128 + 128 * 256; // 32,896語
+  const ACTIVE_DICT_WORDS = dictWords.slice(0, MAX_DICT_WORDS);
+  const ACTIVE_WORD_TO_ID = new Map();
+  ACTIVE_DICT_WORDS.forEach((w, idx) => ACTIVE_WORD_TO_ID.set(w, idx));
+
+  const TERM_BYTE = 0x00;
+  const ESCAPE_BYTE = 0x01;
 
   const COLOR_TO_NUM = {
-    neutral: 0,
-    red: 1,
-    blue: 2,
+    red: 0,
+    blue: 1,
+    neutral: 2,
     assassin: 3
   };
+  const NUM_TO_COLOR = ["red", "blue", "neutral", "assassin"];
 
-  const NUM_TO_COLOR = {
-    0: "neutral",
-    1: "red",
-    2: "blue",
-    3: "assassin"
+  const TEAM_TO_NUM = {
+    red: 0,
+    blue: 1
   };
+  const NUM_TO_TEAM = ["red", "blue"];
 
-  const TEAM_TO_NUM = { red: 0, blue: 1 };
-  const NUM_TO_TEAM = { 0: "red", 1: "blue" };
-
-  // 辞書外ワード用:
-  // 0x00 = 終端
-  // 0x01 = エスケープ（次バイトをそのまま出力: 0x01 0x00 -> 0x00, 0x01 0x01 -> 0x01）
-  const ESCAPE_BYTE = 0x01;
-  const TERM_BYTE = 0x00;
-
-  function bytesToBase64Url(bytes) {
-    let binary = "";
-    const chunkSize = 0x8000;
-    for (let i = 0; i < bytes.length; i += chunkSize) {
-      binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  function encodeWord(word, encoder) {
+    const id = ACTIVE_WORD_TO_ID.get(word);
+    if (id !== undefined) {
+      if (id < 128) {
+        return [new Uint8Array([id])];
+      }
+      const adjusted = id - 128;
+      const hi = (adjusted >> 8) & 0xff;
+      const lo = adjusted & 0xff;
+      return [new Uint8Array([0x80 | hi, lo])];
     }
-    return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  }
 
-  function base64UrlToBytes(base64url) {
-    const padded = base64url.replace(/-/g, "+").replace(/_/g, "/");
-    const padLen = (4 - (padded.length % 4)) % 4;
-    const base64 = padded + "=".repeat(padLen);
-    const binary = atob(base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    return bytes;
-  }
-
-  async function compressBytes(bytes) {
-    if (typeof CompressionStream === "function") {
-      const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw"));
-      const buf = await new Response(stream).arrayBuffer();
-      return new Uint8Array(buf);
-    }
-    return bytes;
-  }
-
-  async function decompressBytes(bytes) {
-    if (typeof DecompressionStream === "function") {
-      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-      const buf = await new Response(stream).arrayBuffer();
-      return new Uint8Array(buf);
-    }
-    return bytes;
-  }
-
-  function encodeCustomWordBytes(utf8Bytes) {
+    // 辞書外ワード: 0x00 終端 + UTF-8（0x00 と 0x01 は 0x01 でエスケープ）
+    const rawUtf8 = encoder.encode(String(word ?? ""));
     const escaped = [];
-    for (let i = 0; i < utf8Bytes.length; i++) {
-      const b = utf8Bytes[i];
+    for (let i = 0; i < rawUtf8.length; i++) {
+      const b = rawUtf8[i];
       if (b === TERM_BYTE || b === ESCAPE_BYTE) {
         escaped.push(ESCAPE_BYTE, b);
       } else {
@@ -89,123 +59,126 @@
       }
     }
     escaped.push(TERM_BYTE);
-    return new Uint8Array(escaped);
-  }
-
-  function decodeCustomWord(bytes, posRef, decoder) {
-    const raw = [];
-    let terminated = false;
-
-    while (posRef.pos < bytes.length) {
-      const b = bytes[posRef.pos++];
-      if (b === TERM_BYTE) {
-        terminated = true;
-        break;
-      }
-      if (b === ESCAPE_BYTE) {
-        if (posRef.pos >= bytes.length) {
-          throw new Error("エスケープシーケンスが途中で切れています");
-        }
-        raw.push(bytes[posRef.pos++]);
-      } else {
-        raw.push(b);
-      }
-    }
-
-    if (!terminated) {
-      throw new Error("辞書外単語の終端が見つかりません");
-    }
-
-    return decoder.decode(new Uint8Array(raw));
-  }
-
-  // 辞書ID符号化:
-  // - id < 128: 1バイト [id] (0x00..0x7f)
-  // - 128 <= id < 32896: 2バイト [0x80 | (rel >> 8), rel & 0xff] where rel = id - 128
-  // - 辞書外: [0xff, ...escapedUtf8Bytes, 0x00]
-  function encodeWord(word, encoder) {
-    const str = String(word ?? "");
-    const dictId = WORD_TO_ID.get(str);
-    if (dictId !== undefined) {
-      if (dictId < 128) {
-        return [new Uint8Array([dictId])];
-      }
-      const rel = dictId - 128;
-      if (rel < 32768) {
-        return [new Uint8Array([0x80 | ((rel >> 8) & 0x7f), rel & 0xff])];
-      }
-    }
-    const wBytes = encoder.encode(str);
-    return [new Uint8Array([0xff]), encodeCustomWordBytes(wBytes)];
+    return [new Uint8Array(escaped)];
   }
 
   function decodeWord(bytes, posRef, decoder) {
     if (posRef.pos >= bytes.length) {
-      throw new Error("単語データが途中で切れています");
+      throw new Error("単語データの終端に達しました");
     }
     const first = bytes[posRef.pos++];
 
-    if (first < 0x80) {
-      const word = WORD_DICT[first];
+    if (first === TERM_BYTE) {
+      const raw = [];
+      while (posRef.pos < bytes.length) {
+        const b = bytes[posRef.pos++];
+        if (b === TERM_BYTE) {
+          return decoder.decode(new Uint8Array(raw));
+        }
+        if (b === ESCAPE_BYTE) {
+          if (posRef.pos >= bytes.length) {
+            throw new Error("エスケープシーケンスが途中で切れています");
+          }
+          raw.push(bytes[posRef.pos++]);
+        } else {
+          raw.push(b);
+        }
+      }
+      throw new Error("辞書外ワードの終端バイトが見つかりません");
+    }
+
+    if ((first & 0x80) === 0) {
+      const word = ACTIVE_DICT_WORDS[first];
       if (word === undefined) {
-        throw new Error("未知の1バイト単語辞書IDです");
+        throw new Error(`未知の1バイト単語IDです: ${first}`);
       }
       return word;
     }
 
-    if (first < 0xff) {
-      if (posRef.pos >= bytes.length) {
-        throw new Error("2バイト単語辞書IDが不足しています");
-      }
-      const second = bytes[posRef.pos++];
-      const rel = ((first & 0x7f) << 8) | second;
-      const dictId = 128 + rel;
-      const word = WORD_DICT[dictId];
-      if (word === undefined) {
-        throw new Error("未知の2バイト単語辞書IDです");
-      }
-      return word;
+    if (posRef.pos >= bytes.length) {
+      throw new Error("2バイト単語IDが途中で切れています");
     }
-
-    return decodeCustomWord(bytes, posRef, decoder);
+    const hi = first & 0x7f;
+    const lo = bytes[posRef.pos++];
+    const id = 128 + ((hi << 8) | lo);
+    const word = ACTIVE_DICT_WORDS[id];
+    if (word === undefined) {
+      throw new Error(`未知の2バイト単語IDです: ${id}`);
+    }
+    return word;
   }
 
-  // ヘッダ(2バイト):
-  // byte 0: firstTeam (0: red, 1: blue)
-  // byte 1: actionCount (0..255)
-  // 続けてカード色(7バイト = 25カード x 2bit)
+  function packColors(cards) {
+    // 25枚のカード色（各2bit = 50bit -> 7バイト使用、残り6bitは0埋め）
+    const buf = new Uint8Array(7);
+    for (let i = 0; i < 25; i++) {
+      const color = cards[i]?.color ?? "neutral";
+      const val = COLOR_TO_NUM[color] ?? 2;
+      const bitOffset = i * 2;
+      const byteIndex = bitOffset >> 3;
+      const bitShift = 6 - (bitOffset & 7);
+      if (bitShift >= 0) {
+        buf[byteIndex] |= (val & 0x03) << bitShift;
+      } else {
+        // バイト境界をまたぐケース（bitShift === -1 -> 上位1bit / 下位1bit）
+        buf[byteIndex] |= (val >> 1) & 0x01;
+        buf[byteIndex + 1] |= (val & 0x01) << 7;
+      }
+    }
+    return buf;
+  }
+
+  function unpackColors(bytes, posRef) {
+    if (posRef.pos + 7 > bytes.length) {
+      throw new Error("カード色データが不足しています");
+    }
+    const slice = bytes.subarray(posRef.pos, posRef.pos + 7);
+    posRef.pos += 7;
+
+    const colors = new Array(25);
+    for (let i = 0; i < 25; i++) {
+      const bitOffset = i * 2;
+      const byteIndex = bitOffset >> 3;
+      const bitShift = 6 - (bitOffset & 7);
+      let val;
+      if (bitShift >= 0) {
+        val = (slice[byteIndex] >> bitShift) & 0x03;
+      } else {
+        const hiBit = slice[byteIndex] & 0x01;
+        const loBit = (slice[byteIndex + 1] >> 7) & 0x01;
+        val = (hiBit << 1) | loBit;
+      }
+      colors[i] = NUM_TO_COLOR[val] ?? "neutral";
+    }
+    return colors;
+  }
+
   function packKifuToBytes(kifu) {
+    if (!kifu || !Array.isArray(kifu.cards) || kifu.cards.length !== 25) {
+      throw new Error("カード情報が不正です（25枚必要です）");
+    }
+    const actions = Array.isArray(kifu.actions) ? kifu.actions : [];
+    const actionLimit = Math.min(actions.length, 255);
     const encoder = new TextEncoder();
     const parts = [];
 
-    const actionLimit = Math.min(255, kifu.actions.length);
-    const header = new Uint8Array(2);
-    header[0] = (TEAM_TO_NUM[kifu.firstTeam] ?? 0) & 1;
-    header[1] = actionLimit;
+    // ヘッダ: [startingTeam (1B), actionCount (1B)]
+    const startNum = TEAM_TO_NUM[kifu.startingTeam] ?? 0;
+    parts.push(new Uint8Array([startNum & 0x01, actionLimit & 0xff]));
 
-    const colorBytes = new Uint8Array(7);
+    // 25枚のカード色（7B）
+    parts.push(packColors(kifu.cards));
+
+    // 25枚の単語
     for (let i = 0; i < 25; i++) {
-      const cVal = COLOR_TO_NUM[kifu.cards[i]?.color] ?? 0;
-      const bitPos = i * 2;
-      const byteIdx = Math.floor(bitPos / 8);
-      const shift = 6 - (bitPos % 8);
-      if (shift >= 0) {
-        colorBytes[byteIdx] |= (cVal & 3) << shift;
-      } else {
-        colorBytes[byteIdx] |= (cVal & 3) >> 1;
-        colorBytes[byteIdx + 1] |= (cVal & 1) << 7;
-      }
+      parts.push(...encodeWord(kifu.cards[i].word, encoder));
     }
 
-    parts.push(header, colorBytes);
-
-    for (let i = 0; i < 25; i++) {
-      parts.push(...encodeWord(kifu.cards[i]?.word, encoder));
-    }
-
+    // 進行ログ
+    // ctrl: bit0-1 = kind (0: guess, 1: endTurn, 2: clue), bit2 = team (0: red, 1: blue)
     for (let i = 0; i < actionLimit; i++) {
-      const act = kifu.actions[i];
-      const tBit = ((TEAM_TO_NUM[act.team] ?? 0) & 1) << 1;
+      const act = actions[i];
+      const tBit = ((TEAM_TO_NUM[act.team] ?? 0) & 1) << 2;
 
       if (act.type === "guess") {
         parts.push(new Uint8Array([0x00 | tBit, Number(act.cardIndex) & 0xff]));
@@ -216,6 +189,8 @@
           new Uint8Array([0x02 | tBit, Number(act.count) & 0xff]),
           ...encodeWord(act.word, encoder)
         );
+      } else {
+        throw new Error(`未対応の操作種別です: ${act.type}`);
       }
     }
 
@@ -231,31 +206,17 @@
 
   function unpackBytesToKifu(bytes) {
     if (!(bytes instanceof Uint8Array) || bytes.length < 9) {
-      throw new Error("不正な棋譜データです");
-    }
-
-    const firstTeam = NUM_TO_TEAM[bytes[0] & 1] || "red";
-    const actionCount = bytes[1];
-
-    const colorBytes = bytes.subarray(2, 9);
-    const colors = [];
-    for (let i = 0; i < 25; i++) {
-      const bitPos = i * 2;
-      const byteIdx = Math.floor(bitPos / 8);
-      const shift = 6 - (bitPos % 8);
-      let cVal = 0;
-      if (shift >= 0) {
-        cVal = (colorBytes[byteIdx] >> shift) & 3;
-      } else {
-        cVal = ((colorBytes[byteIdx] & 1) << 1) | ((colorBytes[byteIdx + 1] >> 7) & 1);
-      }
-      colors.push(NUM_TO_COLOR[cVal] || "neutral");
+      throw new Error("棋譜データが短すぎます");
     }
 
     const decoder = new TextDecoder();
-    const posRef = { pos: 9 };
-    const cards = [];
+    const startingTeam = NUM_TO_TEAM[bytes[0] & 0x01] || "red";
+    const actionCount = bytes[1];
 
+    const posRef = { pos: 2 };
+    const colors = unpackColors(bytes, posRef);
+
+    const cards = [];
     for (let i = 0; i < 25; i++) {
       const word = decodeWord(bytes, posRef, decoder);
       cards.push({ index: i, word, color: colors[i] });
@@ -268,7 +229,7 @@
       }
       const ctrl = bytes[posRef.pos++];
       const kind = ctrl & 0x03;
-      const team = NUM_TO_TEAM[(ctrl >> 1) & 1] || "red";
+      const team = NUM_TO_TEAM[(ctrl >> 2) & 1] || "red";
 
       if (kind === 0) {
         if (posRef.pos >= bytes.length) {
@@ -291,59 +252,84 @@
     }
 
     return {
-      firstTeam,
+      startingTeam,
       cards,
       actions
     };
   }
 
-  function isValidKifu(obj) {
-    return (
-      obj &&
-      typeof obj === "object" &&
-      (obj.firstTeam === "red" || obj.firstTeam === "blue") &&
-      Array.isArray(obj.cards) &&
-      obj.cards.length === 25 &&
-      Array.isArray(obj.actions)
-    );
+  function bytesToBase64Url(bytes) {
+    let bin = "";
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      const sub = bytes.subarray(i, i + chunkSize);
+      bin += String.fromCharCode(...sub);
+    }
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  function base64UrlToBytes(str) {
+    if (typeof str !== "string" || str.length === 0) {
+      throw new Error("共有データが空です");
+    }
+    const norm = str.replace(/-/g, "+").replace(/_/g, "/");
+    const padLen = (4 - (norm.length % 4)) % 4;
+    const padded = norm + "=".repeat(padLen);
+    const bin = atob(padded);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) {
+      out[i] = bin.charCodeAt(i);
+    }
+    return out;
+  }
+
+  async function compressDeflateRaw(bytes) {
+    if (typeof CompressionStream === "undefined") {
+      throw new Error("このブラウザはCompressionStreamに対応していません");
+    }
+    const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+    const buf = await new Response(stream).arrayBuffer();
+    return new Uint8Array(buf);
+  }
+
+  async function decompressDeflateRaw(bytes) {
+    if (typeof DecompressionStream === "undefined") {
+      throw new Error("このブラウザはDecompressionStreamに対応していません");
+    }
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    const buf = await new Response(stream).arrayBuffer();
+    return new Uint8Array(buf);
   }
 
   async function encodeKifuToHash(kifu) {
     const rawBytes = packKifuToBytes(kifu);
-    const compressed = await compressBytes(rawBytes);
+    const compressed = await compressDeflateRaw(rawBytes);
     const encoded = bytesToBase64Url(compressed);
-    return `#d=${encoded}`;
+    return `#k=${encoded}`;
   }
 
-  async function decodeKifuFromHash(hashStr = window.location.hash) {
-    if (!hashStr || !hashStr.startsWith("#")) return null;
-    const raw = hashStr.slice(1);
-    const params = new URLSearchParams(raw);
-    const encoded = params.get("d");
-    if (!encoded) return null;
-
-    const compressedBytes = base64UrlToBytes(encoded);
-    const plainBytes = await decompressBytes(compressedBytes);
-    const kifu = unpackBytesToKifu(plainBytes);
-
-    if (!isValidKifu(kifu)) {
-      throw new Error("棋譜データの形式が正しくありません");
+  async function decodeKifuFromHash(hashOrString) {
+    if (typeof hashOrString !== "string" || hashOrString.trim() === "") {
+      throw new Error("棋譜URLまたはハッシュが空です");
     }
-    return kifu;
-  }
-
-  function extractHashFromInput(input) {
-    const trimmed = (input || "").trim();
-    if (!trimmed) return "";
-    const hashIdx = trimmed.indexOf("#");
-    if (hashIdx >= 0) return trimmed.slice(hashIdx);
-    if (trimmed.startsWith("d=")) return `#${trimmed}`;
-    return `#d=${trimmed}`;
+    let target = hashOrString.trim();
+    const hashIdx = target.indexOf("#");
+    if (hashIdx !== -1) {
+      target = target.slice(hashIdx + 1);
+    }
+    if (target.startsWith("k=")) {
+      target = target.slice(2);
+    }
+    const compressed = base64UrlToBytes(target);
+    const rawBytes = await decompressDeflateRaw(compressed);
+    return unpackBytesToKifu(rawBytes);
   }
 
   window.KifuCodec = {
     encodeKifuToHash,
     decodeKifuFromHash,
-    extractHashFromInput
+    packKifuToBytes,
+    unpackBytesToKifu,
+    dictSize: ACTIVE_DICT_WORDS.length
   };
 })();
