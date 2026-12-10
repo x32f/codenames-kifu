@@ -4,7 +4,6 @@
   let tesseractLoadPromise = null;
   let workerPromise = null;
 
-  // Tesseract.js スクリプトを動的に読み込む（重複読み込み防止）
   function loadTesseractScript() {
     if (window.Tesseract) return Promise.resolve(window.Tesseract);
     if (tesseractLoadPromise) return tesseractLoadPromise;
@@ -31,7 +30,6 @@
     return tesseractLoadPromise;
   }
 
-  // 日本語OCRワーカーを初期化して再利用する
   async function getJapaneseWorker(onProgress) {
     if (workerPromise) return workerPromise;
 
@@ -53,14 +51,56 @@
     return workerPromise;
   }
 
-  // 文字列の正規化（空白・記号ゆれの除去）
+  function loadImageFromSource(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("画像の読み込みに失敗しました"));
+      img.src = src;
+    });
+  }
+
+  // 割合指定（0〜1）で領域を切り出し、OCR向けに拡大・強調したCanvasを返す
+  async function cropAndUpscale(imageSource, rect, scale = 2) {
+    const img = await loadImageFromSource(imageSource);
+    const sw = img.naturalWidth || img.width;
+    const sh = img.naturalHeight || img.height;
+
+    const sx = Math.max(0, Math.floor(sw * rect.x));
+    const sy = Math.max(0, Math.floor(sh * rect.y));
+    const cw = Math.max(1, Math.floor(sw * rect.w));
+    const ch = Math.max(1, Math.floor(sh * rect.h));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = cw * scale;
+    canvas.height = ch * scale;
+
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(img, sx, sy, cw, ch, 0, 0, canvas.width, canvas.height);
+
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const d = imageData.data;
+    const contrast = 1.3;
+    const intercept = 128 * (1 - contrast);
+
+    for (let i = 0; i < d.length; i += 4) {
+      const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      const v = Math.max(0, Math.min(255, gray * contrast + intercept));
+      d[i] = v;
+      d[i + 1] = v;
+      d[i + 2] = v;
+    }
+    ctx.putImageData(imageData, 0, 0);
+    return canvas;
+  }
+
   function normalizeToken(str) {
     return String(str || "")
-      .replace(/[\s\u3000・、。.,!！?？「」『』【】()（）\[\]［］:：;；/\\|｜\-ー_~～'"`]/g, "")
+      .replace(/[\s\u3000・、。.,!！?？「」『』【】()（）\[\]［］:：;；/\\|｜\-ー_~～'"`✓✔]/g, "")
       .trim();
   }
 
-  // レーベンシュタイン距離（文字単位）
   function levenshtein(a, b) {
     const s = String(a || "");
     const t = String(b || "");
@@ -86,7 +126,6 @@
     return dp[m][n];
   }
 
-  // 辞書配列から最も近い単語候補を返す
   function matchDictionaryWord(rawText, dictWords) {
     const clean = normalizeToken(rawText);
     if (!clean) return { word: "", matched: false, score: 0 };
@@ -94,7 +133,6 @@
     const list = Array.isArray(dictWords) && dictWords.length ? dictWords : [];
     if (!list.length) return { word: clean, matched: false, score: 0 };
 
-    // 完全一致優先
     if (list.includes(clean)) {
       return { word: clean, matched: true, score: 1 };
     }
@@ -107,7 +145,6 @@
       const maxLen = Math.max(clean.length, candidate.length, 1);
       let score = 1 - dist / maxLen;
 
-      // 短い語は誤爆しやすいので部分一致ボーナスを控えめにする
       if (candidate.includes(clean) || clean.includes(candidate)) {
         score += 0.12;
       }
@@ -125,14 +162,78 @@
     };
   }
 
-  // 1枚の画像ソース（DataURL / Canvas / File）からOCRテキストを取得
   async function recognizeText(imageSource, onProgress) {
     const worker = await getJapaneseWorker(onProgress);
     const { data } = await worker.recognize(imageSource);
     return String(data?.text || "");
   }
 
-  // 盤面OCRテキストから25枚のカード候補を抽出
+  // 盤面5x5を25マスに切り出して1マスずつOCRする
+  async function parseBoardFromImage(imageSource, dictWords = [], onProgress) {
+    const boardCanvas = await cropAndUpscale(
+      imageSource,
+      { x: 0.015, y: 0.31, w: 0.97, h: 0.45 },
+      1.5
+    );
+
+    const cols = 5;
+    const rows = 5;
+    const cellW = Math.floor(boardCanvas.width / cols);
+    const cellH = Math.floor(boardCanvas.height / rows);
+    const cards = [];
+
+    for (let idx = 0; idx < 25; idx++) {
+      const r = Math.floor(idx / cols);
+      const c = idx % cols;
+
+      const tileCanvas = document.createElement("canvas");
+      const padX = Math.floor(cellW * 0.06);
+      const cropY = Math.floor(cellH * 0.52);
+      const cropH = Math.floor(cellH * 0.44);
+      tileCanvas.width = Math.max(1, (cellW - padX * 2) * 2);
+      tileCanvas.height = Math.max(1, cropH * 2);
+
+      const tctx = tileCanvas.getContext("2d");
+      tctx.drawImage(
+        boardCanvas,
+        c * cellW + padX,
+        r * cellH + cropY,
+        cellW - padX * 2,
+        cropH,
+        0,
+        0,
+        tileCanvas.width,
+        tileCanvas.height
+      );
+
+      if (typeof onProgress === "function") {
+        onProgress({ status: "board", progress: (idx + 1) / 25, index: idx });
+      }
+
+      const rawText = await recognizeText(tileCanvas);
+      const matched = matchDictionaryWord(rawText, dictWords);
+      cards.push({
+        index: idx,
+        raw: normalizeToken(rawText),
+        word: matched.word,
+        color: "neutral",
+        confidence: matched.score
+      });
+    }
+
+    return cards;
+  }
+
+  // GAME LOG 枠を切り出して拡大OCRする
+  async function recognizeGameLogFromImage(imageSource, onProgress) {
+    const logCanvas = await cropAndUpscale(
+      imageSource,
+      { x: 0.28, y: 0.08, w: 0.44, h: 0.22 },
+      2.5
+    );
+    return recognizeText(logCanvas, onProgress);
+  }
+
   function parseBoardFromText(rawText, dictWords = []) {
     const tokens = String(rawText || "")
       .split(/\r?\n/)
@@ -154,11 +255,10 @@
     return cards;
   }
 
-  // 複数ログテキストを結合し、連続・近接する重複行を間引く
   function mergeAndDedupeLogLines(logTextList) {
     const merged = [];
     const recentWindow = [];
-    const WINDOW_SIZE = 8;
+    const WINDOW_SIZE = 12;
 
     for (const rawText of logTextList) {
       const lines = String(rawText || "")
@@ -168,13 +268,15 @@
 
       for (const line of lines) {
         const norm = normalizeToken(line);
-        if (!norm) continue;
+        if (!norm || /^(GAMELOG|GAME|LOG|NEWS|RULES|OPERATIVES|SPYMASTERS)$/i.test(norm)) {
+          continue;
+        }
 
         const isDuplicate = recentWindow.some((prev) => {
           if (prev === norm) return true;
           const dist = levenshtein(prev, norm);
           const maxLen = Math.max(prev.length, norm.length, 1);
-          return maxLen >= 4 && dist / maxLen <= 0.2;
+          return maxLen >= 3 && dist / maxLen <= 0.25;
         });
 
         if (!isDuplicate) {
@@ -190,10 +292,10 @@
     return merged;
   }
 
-  // ログ行群から操作イベント（clue / guess / endTurn）へ仮パースする
   function parseActionsFromLogLines(lines, cards = [], dictWords = []) {
     const actions = [];
     let currentTeam = "red";
+    const cardWords = new Set((cards || []).map((c) => c && c.word).filter(Boolean));
 
     const findCardIndex = (rawWord) => {
       const matched = matchDictionaryWord(rawWord, dictWords);
@@ -203,10 +305,25 @@
     };
 
     for (const line of lines) {
-      if (/青|ブルー|blue/i.test(line)) currentTeam = "blue";
-      else if (/赤|レッド|red/i.test(line)) currentTeam = "red";
+      const turnMatch = line.match(/\b([1-9])(?:ST|ND|RD|TH)\b(?:\s*[:：\-]?\s*([0-9０-9]))?/i);
+      if (turnMatch) {
+        const turnNum = Number(turnMatch[1]);
+        currentTeam = turnNum % 2 === 1 ? "red" : "blue";
+        if (turnMatch[2] !== undefined) {
+          const count = Number(
+            String(turnMatch[2]).replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+          );
+          actions.push({
+            type: "clue",
+            team: currentTeam,
+            word: "",
+            count: Math.max(0, Math.min(9, count || 0)),
+            rawLine: line
+          });
+        }
+        continue;
+      }
 
-      // ターン終了系
       if (/ターン.*終了|パス|end\s*turn/i.test(line)) {
         actions.push({
           type: "endTurn",
@@ -216,30 +333,14 @@
         continue;
       }
 
-      // ヒント系（「単語 : 2」「単語 2」「ヒント：単語（2）」など）
-      const clueMatch = line.match(/(?:ヒント|clue)?[:：\s]*([^\s:：0-9０-9]+)\s*[:：(/（\s]*([0-9０-9]+)/i);
-      if (clueMatch && !/選択|当て|選ぶ|guess/i.test(line)) {
-        const wMatch = matchDictionaryWord(clueMatch[1], dictWords);
-        const countStr = clueMatch[2].replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
-        actions.push({
-          type: "clue",
-          team: currentTeam,
-          word: wMatch.word,
-          count: Math.max(0, Math.min(9, Number(countStr) || 0)),
-          rawLine: line
-        });
-        continue;
-      }
-
-      // カード選択系
-      const guessMatch = line.match(/(?:選択|指定|タッチ|タップ|選んだ|当てた|guess)[:：\s]*([^\s:：]+)/i);
-      if (guessMatch) {
-        const idx = findCardIndex(guessMatch[1]);
+      const matched = matchDictionaryWord(line, dictWords);
+      if (matched.matched && (cardWords.has(matched.word) || findCardIndex(matched.word) >= 0)) {
+        const idx = findCardIndex(matched.word);
         actions.push({
           type: "guess",
           team: currentTeam,
           cardIndex: idx >= 0 ? idx : 0,
-          rawWord: guessMatch[1],
+          rawWord: matched.word,
           rawLine: line
         });
       }
@@ -250,6 +351,8 @@
 
   window.KifuOcrParser = {
     recognizeText,
+    parseBoardFromImage,
+    recognizeGameLogFromImage,
     parseBoardFromText,
     mergeAndDedupeLogLines,
     parseActionsFromLogLines,
