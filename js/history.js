@@ -130,7 +130,6 @@
 
   window.KifuHistory = { add, mark };
   window.addEventListener("hashchange", mark);
-  $("saveKifuBtn").addEventListener("click", () => add(location.hash));
   render();
 
   // 共有リンクを直接開いた場合も保存する
