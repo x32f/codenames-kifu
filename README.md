@@ -8,7 +8,7 @@
 
 ### 準備するもの
 - **ゲーム終了時のスクリーンショット**：[全てのワードが見える状態](others/screenshot.PNG)にしてください。
-- **ログテキスト**：進行ログ左上にある[コピーアイコン](others/game_log.PNG)から取得
+- **ログテキスト**：進行ログ左上にある[コピーアイコン](others/game_log.PNG)から取得。
 
 ### 手順
 1. [ツール](https://x32f.github.io/codenames-kifu/)を開く
