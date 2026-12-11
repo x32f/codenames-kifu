@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>コードネーム棋譜ビューア</title>
-  <link rel="stylesheet" href="css/style.css?v=5" />
+  <link rel="stylesheet" href="css/style.css?v=7" />
 </head>
 <body>
   <header class="header">
@@ -41,7 +41,7 @@
         <input id="stepSlider" type="range" min="0" max="0" value="0" />
         <span id="stepCounter" class="step-counter">0 / 0 手</span>
       </div>
-      <p class="shortcut-hint">ショートカット：<code>←</code> 一手戻る / <code>→</code> 一手進む</p>
+      <p class="shortcut-hint">ショートカット：<code>←</code> 一手戻す / <code>→</code> 一手進む</p>
     </section>
 
     <section class="log-panel">
@@ -80,14 +80,18 @@
       </div>
       <p id="historyEmpty" class="shortcut-hint">保存した棋譜はまだありません</p>
       <ul id="historyList" class="history-list"></ul>
-      <div class="share-actions"><button id="resetSampleBtn" type="button">サンプルに戻す</button></div>
+      <div class="share-actions">
+        <button id="exportListBtn" type="button">棋譜リストを保存</button>
+        <button id="importListBtn" type="button">棋譜リストを読込</button>
+        <input id="importListFile" type="file" accept=".txt,text/plain" hidden />
+      </div>
     </section>
   </main>
 
-  <script src="js/state.js?v=5"></script>
-  <script src="js/codec.js?v=5"></script>
-  <script src="js/viewer.js?v=5"></script>
-  <script src="js/importer.js?v=5"></script>
-  <script src="js/history.js?v=5"></script>
+  <script src="js/state.js?v=7"></script>
+  <script src="js/codec.js?v=7"></script>
+  <script src="js/viewer.js?v=7"></script>
+  <script src="js/importer.js?v=7"></script>
+  <script src="js/history.js?v=7"></script>
 </body>
 </html>
