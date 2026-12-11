@@ -115,8 +115,8 @@
     els.prevBtn.disabled = state.step <= 0;
     els.nextBtn.disabled = state.step >= state.totalSteps;
     els.lastBtn.disabled = state.step >= state.totalSteps;
-    els.prevTurnBtn.disabled = els.prevBtn.disabled;
-    els.nextTurnBtn.disabled = els.nextBtn.disabled;
+    if (els.prevTurnBtn) els.prevTurnBtn.disabled = els.prevBtn.disabled;
+    if (els.nextTurnBtn) els.nextTurnBtn.disabled = els.nextBtn.disabled;
 
     const items = els.actionLog.querySelectorAll("li");
     items.forEach((li) => {
@@ -193,7 +193,8 @@
       }
       window.history.replaceState(null, "", hash);
       applyKifu(decoded, 0);
-      setFeedback("共有棋譜を読み込みました");
+      const saved = await window.KifuHistory?.add(hash, true);
+      setFeedback(saved ? "共有棋譜を読み込んで保存しました" : "共有棋譜を読み込みましたが、保存できませんでした", !saved);
     } catch (err) {
       console.error("handleLoadFromInput error:", err);
       setFeedback(`不正な共有URLまたはデータです（${err?.message || "不明なエラー"}）`, true);
@@ -227,8 +228,8 @@
   els.nextBtn.addEventListener("click", () => goToStep(currentStep + 1));
   els.lastBtn.addEventListener("click", () => goToStep(currentKifu.actions.length));
 
-  els.prevTurnBtn.addEventListener("click", goToPrevTurn);
-  els.nextTurnBtn.addEventListener("click", goToNextTurn);
+  els.prevTurnBtn?.addEventListener("click", goToPrevTurn);
+  els.nextTurnBtn?.addEventListener("click", goToNextTurn);
 
   els.stepSlider.addEventListener("input", (e) => {
     goToStep(Number(e.target.value));
