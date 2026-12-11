@@ -374,3 +374,8 @@ body {
 .import-card { flex-direction: column; gap: 4px; min-width: 0; padding: 4px; }
 .import-card input, .import-card select { width: 100%; min-width: 0; font: inherit; font-size: 0.8rem; text-align: center; }
 .import-card.unsure { outline: 3px solid #f59e0b; outline-offset: 1px; }
+
+/* 保存した棋譜 */
+.history-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.history-list li { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; }
+.history-list span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
