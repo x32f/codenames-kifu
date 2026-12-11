@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>コードネーム棋譜ビューア</title>
-  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/style.css?v=2" />
 </head>
 <body>
   <header class="header">
@@ -30,10 +30,12 @@
 
     <section class="controls">
       <div class="buttons">
-        <button id="firstBtn" type="button" title="初手 (Home)">|&lt; 初手</button>
-        <button id="prevBtn" type="button" title="一手戻す (←)">&lt; 一手戻す</button>
-        <button id="nextBtn" type="button" title="一手進む (→)">一手進む &gt;</button>
-        <button id="lastBtn" type="button" title="最終手 (End)">最終手 &gt;|</button>
+        <button id="firstBtn" type="button" title="初手" aria-label="初手">|&lt;&lt;</button>
+        <button id="prevTurnBtn" type="button" title="前のターン" aria-label="前のターン">&lt;&lt;</button>
+        <button id="prevBtn" type="button" title="一手戻る (←)" aria-label="一手戻る">&lt;</button>
+        <button id="nextBtn" type="button" title="一手進む (→)" aria-label="一手進む">&gt;</button>
+        <button id="nextTurnBtn" type="button" title="次のターン" aria-label="次のターン">&gt;&gt;</button>
+        <button id="lastBtn" type="button" title="最終手" aria-label="最終手">&gt;&gt;|</button>
       </div>
       <div class="scrubber">
         <input id="stepSlider" type="range" min="0" max="0" value="0" />
@@ -79,9 +81,9 @@
     </section>
   </main>
 
-  <script src="js/state.js"></script>
-  <script src="js/codec.js"></script>
-  <script src="js/viewer.js"></script>
-  <script src="js/importer.js"></script>
+  <script src="js/state.js?v=2"></script>
+  <script src="js/codec.js?v=2"></script>
+  <script src="js/viewer.js?v=2"></script>
+  <script src="js/importer.js?v=2"></script>
 </body>
 </html>
