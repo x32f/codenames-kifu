@@ -19,7 +19,6 @@
     spymasterToggle: document.getElementById("spymasterToggle"),
     actionLog: document.getElementById("actionLog"),
     copyShareUrlBtn: document.getElementById("copyShareUrlBtn"),
-    resetSampleBtn: document.getElementById("resetSampleBtn"),
     shareFeedback: document.getElementById("shareFeedback"),
     shareUrlInput: document.getElementById("shareUrlInput"),
     loadShareUrlBtn: document.getElementById("loadShareUrlBtn")
@@ -149,6 +148,7 @@
     currentStep = Math.max(0, Math.min(step, currentKifu.actions.length));
     initLog();
     render();
+    window.KifuHistory?.mark();
   }
 
   async function buildShareUrl() {
@@ -163,6 +163,7 @@
       const hashIdx = shareUrl.indexOf("#");
       if (hashIdx >= 0) {
         window.history.replaceState(null, "", shareUrl.slice(hashIdx));
+        window.KifuHistory?.mark();
       }
 
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -201,13 +202,6 @@
     }
   }
 
-  function handleResetSample() {
-    window.history.replaceState(null, "", window.location.pathname);
-    els.shareUrlInput.value = "";
-    applyKifu(SAMPLE_KIFU, 0);
-    setFeedback("サンプル棋譜に戻しました");
-  }
-
   async function initFromHash() {
     try {
       const decoded = await window.KifuCodec.decodeKifuFromHash(window.location.hash);
@@ -242,7 +236,6 @@
 
   els.copyShareUrlBtn.addEventListener("click", handleCopyShareUrl);
   els.loadShareUrlBtn.addEventListener("click", handleLoadFromInput);
-  els.resetSampleBtn.addEventListener("click", handleResetSample);
 
   els.shareUrlInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
