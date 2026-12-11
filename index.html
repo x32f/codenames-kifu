@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>コードネーム棋譜ビューア</title>
-  <link rel="stylesheet" href="css/style.css?v=2" />
+  <link rel="stylesheet" href="css/style.css?v=3" />
 </head>
 <body>
   <header class="header">
@@ -50,8 +50,18 @@
     </section>
 
     <section class="share-panel">
-      <h2>スクリーンショットとログから作成</h2>
-      <label>スクリーンショット <input id="shotFile" type="file" accept="image/*" /></label>
+      <h2>保存した棋譜</h2>
+      <div class="share-actions">
+        <button id="saveKifuBtn" type="button">今の棋譜を保存</button>
+        <span id="historyStatus" class="share-feedback" role="status"></span>
+      </div>
+      <p id="historyEmpty" class="shortcut-hint">保存した棋譜はまだありません</p>
+      <ul id="historyList" class="history-list"></ul>
+    </section>
+
+    <section class="share-panel">
+      <h2>スクショとログから作成</h2>
+      <label>終了時の盤面のスクショ <input id="shotFile" type="file" accept="image/*" /></label>
       <label>ログのテキストファイル <input id="logFile" type="file" accept=".txt,text/plain" /></label>
       <textarea id="logText" rows="5" placeholder="ログを直接貼り付けることもできます" aria-label="ゲームログ"></textarea>
       <div class="share-actions">
@@ -81,9 +91,10 @@
     </section>
   </main>
 
-  <script src="js/state.js?v=2"></script>
-  <script src="js/codec.js?v=2"></script>
-  <script src="js/viewer.js?v=2"></script>
-  <script src="js/importer.js?v=2"></script>
+  <script src="js/state.js?v=3"></script>
+  <script src="js/codec.js?v=3"></script>
+  <script src="js/viewer.js?v=3"></script>
+  <script src="js/importer.js?v=3"></script>
+  <script src="js/history.js?v=3"></script>
 </body>
 </html>
