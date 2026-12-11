@@ -1,0 +1,32 @@
+﻿aaaa gives clue 1st 3
+🟦 aaaa taps 稲妻
+🟦 aaaa taps ボクサー
+🟦 aaaa taps 工場
+aaaa ends guessing
+
+aaaa gives clue 2nd 3
+🟥 aaaa taps 死
+🟥 aaaa taps 車いす
+🟥 aaaa taps ダイス
+aaaa ends guessing
+
+aaaa gives clue 3rd 3
+🟦 aaaa taps ガラス
+🟦 aaaa taps バミューダ
+🟦 aaaa taps プール
+aaaa ends guessing
+
+aaaa gives clue 4th 3
+🟥 aaaa taps クツ
+🟥 aaaa taps エージェント
+⬜ aaaa taps ナイロン
+
+aaaa gives clue 5th 3
+🟦 aaaa taps ラジオ
+🟦 aaaa taps 温室
+⬜ aaaa taps チェコ
+
+aaaa gives clue 6th 3
+🟥 aaaa taps 唇
+🟥 aaaa taps スタンプ
+🟥 aaaa taps ラップ
