@@ -210,6 +210,7 @@
       const hash = await window.KifuCodec.encodeKifuToHash(buildKifu(cells, turns));
       $("shareUrlInput").value = `${location.origin}${location.pathname}${hash}`;
       location.hash = hash;
+      window.KifuHistory?.add(hash);
       say("棋譜を作成しました。「共有URLをコピー」で共有できます。");
     } catch (err) { say(err.message, true); }
   });
