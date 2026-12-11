@@ -10,6 +10,8 @@
     blueRemaining: document.getElementById("blueRemaining"),
     firstBtn: document.getElementById("firstBtn"),
     prevBtn: document.getElementById("prevBtn"),
+    prevTurnBtn: document.getElementById("prevTurnBtn"),
+    nextTurnBtn: document.getElementById("nextTurnBtn"),
     nextBtn: document.getElementById("nextBtn"),
     lastBtn: document.getElementById("lastBtn"),
     stepSlider: document.getElementById("stepSlider"),
@@ -113,6 +115,8 @@
     els.prevBtn.disabled = state.step <= 0;
     els.nextBtn.disabled = state.step >= state.totalSteps;
     els.lastBtn.disabled = state.step >= state.totalSteps;
+    els.prevTurnBtn.disabled = els.prevBtn.disabled;
+    els.nextTurnBtn.disabled = els.nextBtn.disabled;
 
     const items = els.actionLog.querySelectorAll("li");
     items.forEach((li) => {
@@ -124,6 +128,20 @@
   function goToStep(nextStep) {
     currentStep = Math.max(0, Math.min(nextStep, currentKifu.actions.length));
     render();
+  }
+
+  // 各ターンで最後のカードがめくられた直後の手数
+  function turnStops() {
+    const acts = currentKifu.actions;
+    return acts.flatMap((a, i) => (a.type === "guess" && acts[i + 1]?.type !== "guess" ? [i + 1] : []));
+  }
+
+  function goToPrevTurn() {
+    goToStep(turnStops().findLast((s) => s < currentStep) ?? 0);
+  }
+
+  function goToNextTurn() {
+    goToStep(turnStops().find((s) => s > currentStep) ?? currentKifu.actions.length);
   }
 
   function applyKifu(kifuObj, step = 0) {
@@ -208,6 +226,9 @@
   els.prevBtn.addEventListener("click", () => goToStep(currentStep - 1));
   els.nextBtn.addEventListener("click", () => goToStep(currentStep + 1));
   els.lastBtn.addEventListener("click", () => goToStep(currentKifu.actions.length));
+
+  els.prevTurnBtn.addEventListener("click", goToPrevTurn);
+  els.nextTurnBtn.addEventListener("click", goToNextTurn);
 
   els.stepSlider.addEventListener("input", (e) => {
     goToStep(Number(e.target.value));
