@@ -18,7 +18,6 @@
     stepCounter: document.getElementById("stepCounter"),
     spymasterToggle: document.getElementById("spymasterToggle"),
     actionLog: document.getElementById("actionLog"),
-    copyShareUrlBtn: document.getElementById("copyShareUrlBtn"),
     shareFeedback: document.getElementById("shareFeedback"),
     shareUrlInput: document.getElementById("shareUrlInput"),
     loadShareUrlBtn: document.getElementById("loadShareUrlBtn")
@@ -151,35 +150,6 @@
     window.KifuHistory?.mark();
   }
 
-  async function buildShareUrl() {
-    const hash = await window.KifuCodec.encodeKifuToHash(currentKifu);
-    const base = `${window.location.origin}${window.location.pathname}`;
-    return `${base}${hash}`;
-  }
-
-  async function handleCopyShareUrl() {
-    try {
-      const shareUrl = await buildShareUrl();
-      const hashIdx = shareUrl.indexOf("#");
-      if (hashIdx >= 0) {
-        window.history.replaceState(null, "", shareUrl.slice(hashIdx));
-        window.KifuHistory?.mark();
-      }
-
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(shareUrl);
-        setFeedback("共有URLをコピーしました");
-      } else {
-        els.shareUrlInput.value = shareUrl;
-        els.shareUrlInput.select();
-        setFeedback("URLを生成しました（入力欄からコピーしてください）");
-      }
-    } catch (err) {
-      console.error("handleCopyShareUrl error:", err);
-      setFeedback(`共有URLの生成に失敗しました（${err?.message || "不明なエラー"}）`, true);
-    }
-  }
-
   async function handleLoadFromInput() {
     const hash = window.KifuCodec.extractHashFromInput(els.shareUrlInput.value);
     if (!hash || hash === "#d=") {
@@ -234,7 +204,6 @@
     render();
   });
 
-  els.copyShareUrlBtn.addEventListener("click", handleCopyShareUrl);
   els.loadShareUrlBtn.addEventListener("click", handleLoadFromInput);
 
   els.shareUrlInput.addEventListener("keydown", (e) => {
