@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>コードネーム棋譜ビューア</title>
-  <link rel="stylesheet" href="css/style.css?v=3" />
+  <link rel="stylesheet" href="css/style.css?v=5" />
 </head>
 <body>
   <header class="header">
@@ -50,16 +50,6 @@
     </section>
 
     <section class="share-panel">
-      <h2>保存した棋譜</h2>
-      <div class="share-actions">
-        <button id="saveKifuBtn" type="button">今の棋譜を保存</button>
-        <span id="historyStatus" class="share-feedback" role="status"></span>
-      </div>
-      <p id="historyEmpty" class="shortcut-hint">保存した棋譜はまだありません</p>
-      <ul id="historyList" class="history-list"></ul>
-    </section>
-
-    <section class="share-panel">
       <h2>スクショとログから作成</h2>
       <label>終了時の盤面のスクショ <input id="shotFile" type="file" accept="image/*" /></label>
       <label>ログのテキストファイル <input id="logFile" type="file" accept=".txt,text/plain" /></label>
@@ -73,12 +63,12 @@
     </section>
 
     <section class="share-panel">
-      <h2>URL共有・読み込み</h2>
+      <h2>棋譜の保存・共有</h2>
       <div class="share-actions">
-        <button id="copyShareUrlBtn" type="button">共有URLをコピー</button>
-        <button id="resetSampleBtn" type="button">サンプルに戻す</button>
-        <span id="shareFeedback" class="share-feedback" role="status"></span>
+        <button id="saveKifuBtn" type="button">今の棋譜を保存</button>
+        <button id="copyShareUrlBtn" type="button">今の棋譜を共有</button>
       </div>
+      <span id="shareFeedback" class="share-feedback" role="status"></span>
       <div class="load-row">
         <input
           id="shareUrlInput"
@@ -88,13 +78,16 @@
         />
         <button id="loadShareUrlBtn" type="button">読み込む</button>
       </div>
+      <p id="historyEmpty" class="shortcut-hint">保存した棋譜はまだありません</p>
+      <ul id="historyList" class="history-list"></ul>
+      <div class="share-actions"><button id="resetSampleBtn" type="button">サンプルに戻す</button></div>
     </section>
   </main>
 
-  <script src="js/state.js?v=3"></script>
-  <script src="js/codec.js?v=3"></script>
-  <script src="js/viewer.js?v=3"></script>
-  <script src="js/importer.js?v=3"></script>
-  <script src="js/history.js?v=3"></script>
+  <script src="js/state.js?v=5"></script>
+  <script src="js/codec.js?v=5"></script>
+  <script src="js/viewer.js?v=5"></script>
+  <script src="js/importer.js?v=5"></script>
+  <script src="js/history.js?v=5"></script>
 </body>
 </html>
