@@ -379,3 +379,7 @@ body {
 .history-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
 .history-list li { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; }
 .history-list span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.history-list li { padding: 4px 6px; border-radius: 6px; border-left: 4px solid transparent; }
+.history-list li.current { background: #fef3c7; border-left-color: #f59e0b; color: #1f2937; }
+.current-badge { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 4px; background: #f59e0b; color: #111827; font-size: 0.75rem; }
+.current-badge[hidden] { display: none; }
