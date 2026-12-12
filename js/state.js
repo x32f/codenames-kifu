@@ -71,11 +71,16 @@ const SAMPLE_KIFU = {
   ]
 };
 
+// ヒントの枚数の表示（∞は Infinity で持つ）
+function formatClueCount(count) {
+  return count === Infinity ? "∞" : String(count);
+}
+
 function formatActionText(action, cards = SAMPLE_KIFU.cards) {
   if (!action) return "初期状態";
   switch (action.type) {
     case "clue":
-      return `ヒント：「${action.word}」${action.count}`;
+      return `ヒント：「${action.word}」${formatClueCount(action.count)}`;
     case "guess": {
       const card = cards[action.cardIndex];
       const word = card ? card.word : `#${action.cardIndex + 1}`;
