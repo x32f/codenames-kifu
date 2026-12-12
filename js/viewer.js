@@ -1,7 +1,7 @@
 (() => {
   let currentKifu = SAMPLE_KIFU;
   let currentStep = 0;
-  let isSpymasterView = true;
+  let isSpymasterView = false;
 
   const els = {
     board: document.getElementById("board"),
@@ -65,7 +65,7 @@
 
       const countSpan = document.createElement("span");
       countSpan.className = `clue-count team-${state.activeTeam}`;
-      countSpan.textContent = String(state.currentClue.count);
+      countSpan.textContent = formatClueCount(state.currentClue.count);
       els.clueDisplay.appendChild(countSpan);
     } else {
       const team = state.activeTeam;
@@ -195,6 +195,9 @@
   els.prevTurnBtn?.addEventListener("click", goToPrevTurn);
   els.nextTurnBtn?.addEventListener("click", goToNextTurn);
 
+  // ブラウザが前回のチェック状態を復元しても、表示と食い違わないようにする
+  els.spymasterToggle.checked = isSpymasterView;
+
   els.stepSlider.addEventListener("input", (e) => {
     goToStep(Number(e.target.value));
   });
@@ -218,11 +221,19 @@
 
   document.addEventListener("keydown", (e) => {
     const activeTag = document.activeElement?.tagName;
-    if (activeTag === "INPUT" || activeTag === "TEXTAREA") return;
-    if (e.key === "ArrowLeft") {
-      goToStep(currentStep - 1);
-    } else if (e.key === "ArrowRight") {
-      goToStep(currentStep + 1);
+    if (["INPUT", "TEXTAREA", "SELECT"].includes(activeTag)) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const moves = {
+      ArrowLeft: () => goToStep(currentStep - 1),
+      ArrowRight: () => goToStep(currentStep + 1),
+      ArrowUp: goToPrevTurn,
+      ArrowDown: goToNextTurn,
+      Home: () => goToStep(0),
+      End: () => goToStep(currentKifu.actions.length)
+    };
+    if (moves[e.key]) {
+      e.preventDefault();
+      moves[e.key]();
     }
   });
 
