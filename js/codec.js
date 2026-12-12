@@ -223,7 +223,8 @@
       } else if (act.type === "endTurn") {
         chunks.push(Uint8Array.of(0x01 | tBit));
       } else if (act.type === "clue") {
-        const count = Math.max(0, Math.min(9, Number(act.count) || 0));
+        // 0〜9はそのまま、∞（Infinity）は255で保存する
+        const count = act.count === Infinity ? 255 : Math.max(0, Math.min(9, Number(act.count) || 0));
         chunks.push(Uint8Array.of(0x02 | tBit, count), encodeWord(act.word ?? ""));
       }
     }
@@ -284,7 +285,8 @@
         actions.push({ type: "endTurn", team });
       } else if (kind === 2) {
         if (posRef.pos >= bytes.length) break;
-        const count = bytes[posRef.pos++];
+        const rawCount = bytes[posRef.pos++];
+        const count = rawCount === 255 ? Infinity : rawCount;
         const word = decodeWord(bytes, posRef);
         actions.push({ type: "clue", team, word, count });
       } else {
