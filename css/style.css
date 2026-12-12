@@ -401,3 +401,4 @@ body {
 .view-toggle input:checked + .switch { background: var(--blue-border); }
 .view-toggle input:checked + .switch::after { transform: translateX(18px); }
 .view-toggle input:focus-visible + .switch { outline: 3px solid #f59e0b; outline-offset: 2px; }
+.shortcut-hint code { margin-right: 2px; padding: 0 4px; border: 1px solid var(--border); border-radius: 4px; background: #f9fafb; font-size: 0.75rem; }
