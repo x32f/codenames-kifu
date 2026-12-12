@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>コードネーム棋譜ビューア</title>
-  <link rel="stylesheet" href="css/style.css?v=9" />
+  <link rel="stylesheet" href="css/style.css?v=10" />
 </head>
 <body>
   <header class="header">
@@ -22,7 +22,7 @@
         <label class="view-toggle">
           <svg class="eye-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
           <span>スパイマスター視点</span>
-          <input type="checkbox" id="spymasterToggle" checked />
+          <input type="checkbox" id="spymasterToggle" autocomplete="off" />
           <span class="switch" aria-hidden="true"></span>
         </label>
       </div>
@@ -32,18 +32,18 @@
 
     <section class="controls">
       <div class="buttons">
-        <button id="firstBtn" type="button" title="初手" aria-label="初手">|&lt;&lt;</button>
-        <button id="prevTurnBtn" type="button" title="前のターン" aria-label="前のターン">&lt;&lt;</button>
+        <button id="firstBtn" type="button" title="初手 (Home)" aria-label="初手">|&lt;&lt;</button>
+        <button id="prevTurnBtn" type="button" title="前のターン (↑)" aria-label="前のターン">&lt;&lt;</button>
         <button id="prevBtn" type="button" title="一手戻る (←)" aria-label="一手戻る">&lt;</button>
         <button id="nextBtn" type="button" title="一手進む (→)" aria-label="一手進む">&gt;</button>
-        <button id="nextTurnBtn" type="button" title="次のターン" aria-label="次のターン">&gt;&gt;</button>
-        <button id="lastBtn" type="button" title="最終手" aria-label="最終手">&gt;&gt;|</button>
+        <button id="nextTurnBtn" type="button" title="次のターン (↓)" aria-label="次のターン">&gt;&gt;</button>
+        <button id="lastBtn" type="button" title="最終手 (End)" aria-label="最終手">&gt;&gt;|</button>
       </div>
       <div class="scrubber">
         <input id="stepSlider" type="range" min="0" max="0" value="0" />
         <span id="stepCounter" class="step-counter">0 / 0 手</span>
       </div>
-      <p class="shortcut-hint">ショートカット：<code>←</code> 一手戻る / <code>→</code> 一手進む</p>
+      <p class="shortcut-hint">ショートカット：<code>←</code><code>→</code> 一手　<code>↑</code><code>↓</code> ターン　<code>Home</code><code>End</code> 最初・最後</p>
     </section>
 
     <section class="log-panel">
@@ -86,10 +86,10 @@
     </section>
   </main>
 
-  <script src="js/state.js?v=8"></script>
-  <script src="js/codec.js?v=8"></script>
-  <script src="js/viewer.js?v=8"></script>
-  <script src="js/importer.js?v=8"></script>
+  <script src="js/state.js?v=10"></script>
+  <script src="js/codec.js?v=10"></script>
+  <script src="js/viewer.js?v=10"></script>
+  <script src="js/importer.js?v=10"></script>
   <script src="js/history.js?v=8"></script>
 </body>
 </html>
