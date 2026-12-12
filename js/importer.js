@@ -152,8 +152,9 @@
     const actions = [];
     turns.forEach((t, n) => {
       const team = n % 2 ? other : firstTeam;
-      const num = Number(t.count);
-      if (!Number.isInteger(num) || num < 0 || num > 9) throw new Error(`この形式で保存できない枚数です: ${t.count}`);
+      const raw = String(t.count).trim();
+      const num = /^(∞|inf(inity)?|unlimited|無制限|無限大?)$/i.test(raw) ? Infinity : Number(raw);
+      if (num !== Infinity && (!Number.isInteger(num) || num < 0 || num > 9)) throw new Error(`この形式で保存できない枚数です: ${t.count}`);
       actions.push({ type: "clue", team, word: t.word, count: num });
       for (const tap of t.taps) {
         const i = words.indexOf(tap.word);
