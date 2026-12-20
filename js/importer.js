@@ -162,6 +162,7 @@
         if (tap.color && tap.color !== cells[i].color) throw new Error(`「${tap.word}」の色がログ（${JA[tap.color]}）と違います`);
         actions.push({ type: "guess", team, cardIndex: i });
       }
+      if (t.ended) actions.push({ type: "check", team });
       if (t.ended || n < turns.length - 1) actions.push({ type: "endTurn", team });
     });
     return { version: 1, firstTeam, cards: cells.map((c, index) => ({ index, word: words[index], color: c.color })), actions };
