@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>コードネーム棋譜ビューア</title>
-  <link rel="stylesheet" href="css/style.css?v=10" />
+  <link rel="stylesheet" href="css/style.css?v=12" />
 </head>
 <body>
   <header class="header">
@@ -13,7 +13,10 @@
 
   <main class="container">
     <section class="status-panel">
-      <div id="clueDisplay" class="clue-banner">―</div>
+      <div class="clue-group">
+        <div id="clueDisplay" class="clue-banner">―</div>
+        <div id="guessMarks" class="guess-marks" aria-label="このターンに選んだカード"></div>
+      </div>
       <div class="score-box">
         <span class="score-red">赤残り: <strong id="redRemaining">-</strong></span>
         <span class="score-blue">青残り: <strong id="blueRemaining">-</strong></span>
@@ -86,10 +89,10 @@
     </section>
   </main>
 
-  <script src="js/state.js?v=10"></script>
-  <script src="js/codec.js?v=10"></script>
-  <script src="js/viewer.js?v=10"></script>
-  <script src="js/importer.js?v=10"></script>
+  <script src="js/state.js?v=13"></script>
+  <script src="js/codec.js?v=13"></script>
+  <script src="js/viewer.js?v=13"></script>
+  <script src="js/importer.js?v=13"></script>
   <script src="js/history.js?v=8"></script>
 </body>
 </html>
