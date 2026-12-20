@@ -402,3 +402,15 @@ body {
 .view-toggle input:checked + .switch::after { transform: translateX(18px); }
 .view-toggle input:focus-visible + .switch { outline: 3px solid #f59e0b; outline-offset: 2px; }
 .shortcut-hint code { margin-right: 2px; padding: 0 4px; border: 1px solid var(--border); border-radius: 4px; background: #f9fafb; font-size: 0.75rem; }
+
+/* 進行ログの色付きの丸 */
+.log-dot { display: inline-block; width: 14px; height: 14px; margin-right: 8px; border-radius: 50%; vertical-align: -2px; }
+.log-dot.color-red { background: var(--red-revealed); }
+.log-dot.color-blue { background: var(--blue-revealed); }
+.log-dot.color-neutral { background: var(--neutral-revealed); }
+.log-dot.color-assassin { background: var(--assassin-revealed); }
+
+/* ヒントの下のカード選択結果（高さを確保して盤面が動かないようにする） */
+.guess-marks { display: flex; align-items: center; gap: 6px; min-height: 22px; margin-top: 6px; }
+.guess-marks .log-dot { width: 16px; height: 16px; margin: 0; vertical-align: baseline; }
+.guess-check { font-weight: 700; color: var(--text); line-height: 1; }
