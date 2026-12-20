@@ -188,10 +188,10 @@
 
   function packKifuToBytes(kifu) {
     const validActions = (Array.isArray(kifu.actions) ? kifu.actions : []).filter(
-      (act) => act && (act.type === "guess" || act.type === "endTurn" || act.type === "clue")
+      (act) => act && (act.type === "guess" || act.type === "check" || act.type === "endTurn" || act.type === "clue")
     );
     const header = Uint8Array.of(
-      5, // v5: チームはbit2（v4はbit1で操作種別と重なっていた）
+      6, // v6: 「チェック」(ctrl=3)を追加。v5: チームはbit2（v4はbit1で操作種別と重なっていた）
       TEAM_TO_NUM[kifu.firstTeam] ?? 0,
       Math.min(255, validActions.length)
     );
@@ -220,6 +220,8 @@
       const tBit = ((TEAM_TO_NUM[act.team] ?? 0) & 0x01) << 2;
       if (act.type === "guess") {
         chunks.push(Uint8Array.of(0x00 | tBit, Math.max(0, Math.min(24, Number(act.cardIndex) || 0))));
+      } else if (act.type === "check") {
+        chunks.push(Uint8Array.of(0x03 | tBit));
       } else if (act.type === "endTurn") {
         chunks.push(Uint8Array.of(0x01 | tBit));
       } else if (act.type === "clue") {
@@ -244,7 +246,7 @@
       throw new Error("データが短すぎます");
     }
     const version = bytes[0];
-    if (version !== 4 && version !== 5) {
+    if (version !== 4 && version !== 5 && version !== 6) {
       throw new Error(`未対応のバージョンです (v${version})`);
     }
     const firstTeam = NUM_TO_TEAM[bytes[1]] ?? "red";
@@ -290,17 +292,45 @@
         const word = decodeWord(bytes, posRef);
         actions.push({ type: "clue", team, word, count });
       } else {
-        // kind === 3 の場合は1バイト読み飛ばして継続し、全体が落ちないようにする
-        continue;
+        actions.push({ type: "check", team });
       }
     }
 
+    // v6より前は「チェック」を記録していないので、従来のルールで補う
     return {
       version: 1,
       firstTeam,
       cards,
-      actions
+      actions: version < 6 ? addLegacyChecks(cards, actions) : actions
     };
+  }
+
+  // 旧形式（v4・v5）用：自分たちで回答を終えたターンの終わりに「チェック」を補う。
+  // 最後に選んだカードが自チームの色で、ヒントの枚数+1枚に達していなければ自分たちで終えたとみなす。
+  function addLegacyChecks(cards, actions) {
+    const out = [];
+    let clue = null;
+    let guesses = [];
+    for (const act of actions) {
+      if (act.type === "clue") {
+        clue = act;
+        guesses = [];
+      } else if (act.type === "guess") {
+        guesses.push(act);
+      } else if (act.type === "endTurn") {
+        let voluntary = false;
+        if (clue) {
+          const last = guesses.length ? cards[guesses[guesses.length - 1].cardIndex] : null;
+          voluntary = !guesses.length || (last?.color === act.team &&
+            (clue.count === Infinity || clue.count === 0 || guesses.length < clue.count + 1));
+        }
+        if (voluntary) out.push({ type: "check", team: act.team });
+        clue = null;
+        guesses = [];
+      }
+      out.push(act);
+    }
+    return out;
   }
 
   function bytesToBase64Url(bytes) {
