@@ -172,10 +172,11 @@
     render();
   }
 
-  // 各ターンで最後のカードがめくられた直後の手数
+  // 各ターンの最後の手数（最後のカードがめくられた直後。✓で終えたターンは✓の手）
   function turnStops() {
     const acts = currentKifu.actions;
-    return acts.flatMap((a, i) => (a.type === "guess" && acts[i + 1]?.type !== "guess" ? [i + 1] : []));
+    const picks = ["guess", "check"];
+    return acts.flatMap((a, i) => (picks.includes(a.type) && !picks.includes(acts[i + 1]?.type) ? [i + 1] : []));
   }
 
   function goToPrevTurn() {
