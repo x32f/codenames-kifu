@@ -6,6 +6,7 @@
   const els = {
     board: document.getElementById("board"),
     clueDisplay: document.getElementById("clueDisplay"),
+    guessMarks: document.getElementById("guessMarks"),
     redRemaining: document.getElementById("redRemaining"),
     blueRemaining: document.getElementById("blueRemaining"),
     firstBtn: document.getElementById("firstBtn"),
@@ -29,6 +30,24 @@
     els.shareFeedback.classList.toggle("error", Boolean(isError));
   }
 
+  const COLOR_NAME = { red: "赤", blue: "青", neutral: "白", assassin: "黒" };
+
+  // 進行ログの1行：カード選択は色付きの丸＋単語、ターン終了は自分たちで終えたときだけ ✓
+  function renderLogEntry(li, act, idx) {
+    if (act.type === "guess") {
+      const card = currentKifu.cards[act.cardIndex];
+      const dot = document.createElement("span");
+      dot.className = `log-dot color-${card?.color}`;
+      dot.setAttribute("role", "img");
+      dot.setAttribute("aria-label", COLOR_NAME[card?.color] ?? "");
+      li.append(dot, document.createTextNode(card ? card.word : `#${act.cardIndex + 1}`));
+    } else if (act.type === "endTurn") {
+      li.textContent = formatActionText(act);
+    } else {
+      li.textContent = formatActionText(act, currentKifu.cards);
+    }
+  }
+
   function initLog() {
     els.actionLog.innerHTML = "";
     currentKifu.actions.forEach((act, idx) => {
@@ -37,11 +56,34 @@
       if (act.team === "red" || act.team === "blue") {
         li.classList.add(`team-${act.team}`);
       }
-      li.textContent = formatActionText(act, currentKifu.cards);
+      renderLogEntry(li, act, idx);
       li.style.cursor = "pointer";
       li.addEventListener("click", () => goToStep(idx + 1));
       els.actionLog.appendChild(li);
     });
+  }
+
+  // ヒントの下に、このターンで今のステップまでに選んだカードの丸を並べる。
+  // 「チェック」の手まで進んだら ✓ も付ける。
+  function renderGuessMarks(state) {
+    els.guessMarks.innerHTML = "";
+    if (!state.currentClue) return;
+    const acts = currentKifu.actions;
+    let clueAt = state.step - 1;
+    while (clueAt >= 0 && acts[clueAt].type !== "clue") clueAt--;
+    if (clueAt < 0) return;
+    for (let i = clueAt + 1; i < state.step; i++) {
+      if (acts[i].type === "check") {
+        els.guessMarks.appendChild(Object.assign(document.createElement("span"), { className: "guess-check", textContent: "✓" }));
+      }
+      if (acts[i].type !== "guess") continue;
+      const color = currentKifu.cards[acts[i].cardIndex]?.color;
+      const dot = document.createElement("span");
+      dot.className = `log-dot color-${color}`;
+      dot.setAttribute("role", "img");
+      dot.setAttribute("aria-label", COLOR_NAME[color] ?? "");
+      els.guessMarks.appendChild(dot);
+    }
   }
 
   function render() {
@@ -78,6 +120,8 @@
       els.clueDisplay.appendChild(teamSpan);
       els.clueDisplay.appendChild(document.createTextNode("チームのターン"));
     }
+
+    renderGuessMarks(state);
 
     els.redRemaining.textContent = String(state.redRemaining);
     els.blueRemaining.textContent = String(state.blueRemaining);
