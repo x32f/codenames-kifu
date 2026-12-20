@@ -38,6 +38,7 @@ const SAMPLE_KIFU = {
     { type: "guess", team: "red", cardIndex: 5 },
     { type: "guess", team: "red", cardIndex: 18 },
     { type: "guess", team: "red", cardIndex: 10 },
+    { type: "check", team: "red" },
     { type: "endTurn", team: "red" },
 
     // 青チーム: 森3 → アマゾン、バナナ、風
@@ -86,6 +87,8 @@ function formatActionText(action, cards = SAMPLE_KIFU.cards) {
       const word = card ? card.word : `#${action.cardIndex + 1}`;
       return `カード選択：${word}`;
     }
+    case "check":
+      return "✓ チェック";
     case "endTurn":
       return "ターン終了";
     default:
