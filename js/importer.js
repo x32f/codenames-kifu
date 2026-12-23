@@ -145,7 +145,7 @@
       // ログにない単語は、辞書とほぼ一致すればその単語（漢字を含む単語もここで読める）、
       // そうでなければ1文字ずつ読んだ結果を使う。どちらも裏付けがないので必ず確認対象にする
       const chars = window.CharReader.readText(img, c.area, c.floor);
-      Object.assign(c, { dictWord: a.w, dictScore: a.s, charText: chars.text, charScore: chars.score });
+      Object.assign(c, { dictWord: a.w, dictScore: a.s, charText: chars.text, charScore: chars.score, kana: chars.kana, latin: chars.latin });
       const text = chars.text, mixed = /[A-Z0-9]/.test(text) && /[ぁ-ヺー]/.test(text); // 英数字とかなの混在は誤読とみなす
       if (known.has(text) && chars.score >= CHAR_OK) c.word = text; // 辞書の単語と一致する読み方
       else if (a.s >= DICT_SURE) c.word = a.w;
