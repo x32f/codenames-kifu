@@ -112,11 +112,15 @@
   // codec.js の辞書にない単語の候補（必要に応じて追加）
   const EXTRA_WORDS = ["エージェント", "トリップ", "バミューダ"];
 
-  function readBoard(img, turns, dictionary) {
+  const DICT_SURE = 0.78; // 辞書の単語とこれ以上一致すれば、辞書の単語を採用する
+  const CHAR_OK = 0.6; // 1文字ずつ読んだ結果の一致度がこれ未満なら、使わない
+
+  function readBoard(img, turns, dictionary, debug = false) {
     const cells = detectGrid(img).map((r) => {
       const color = cellColor(img, r), pad = Math.round(r.h * 0.1);
       const floor = Math.max(...PLATE[color]) + 20;
-      return { color, shape: glyph(img, { x: r.x + pad, y: r.y + pad, w: r.w - 2 * pad, h: r.h - 2 * pad }, floor), word: "", sure: false };
+      const area = { x: r.x + pad, y: r.y + pad, w: r.w - 2 * pad, h: r.h - 2 * pad };
+      return { color, area, floor, shape: glyph(img, area, floor), word: "", sure: false };
     });
     const cache = new Map();
     const shapeOf = (w) => cache.get(w) || cache.set(w, renderWord(w)).get(w);
@@ -135,11 +139,19 @@
     const missing = [...logged.keys()].filter((w) => !used.has(w));
     if (missing.length) throw new Error(`ログの単語を盤面に配置できません: ${missing.join("、")}（スクショとログが同じゲームか確認してください）`);
     const rest = [...new Set([...dictionary, ...EXTRA_WORDS])].filter((w) => !used.has(w));
+    const known = new Set(rest);
     for (const c of cells.filter((c) => !c.word)) {
       const [a] = rest.map((w) => ({ w, s: similarity(c.shape, shapeOf(w)) })).sort((a, b) => b.s - a.s);
-      c.word = rest[0] && a.w; // ログにない単語は照合先がないので、必ず確認対象にする
+      // ログにない単語は、辞書とほぼ一致すればその単語（漢字を含む単語もここで読める）、
+      // そうでなければ1文字ずつ読んだ結果を使う。どちらも裏付けがないので必ず確認対象にする
+      const chars = window.CharReader.readText(img, c.area, c.floor);
+      Object.assign(c, { dictWord: a.w, dictScore: a.s, charText: chars.text, charScore: chars.score });
+      const text = chars.text, mixed = /[A-Z0-9]/.test(text) && /[ぁ-ヺー]/.test(text); // 英数字とかなの混在は誤読とみなす
+      if (known.has(text) && chars.score >= CHAR_OK) c.word = text; // 辞書の単語と一致する読み方
+      else if (a.s >= DICT_SURE) c.word = a.w;
+      else c.word = text && !mixed && chars.score >= CHAR_OK ? text : a.w; // 辞書にない単語
     }
-    return cells.map(({ word, color, sure }) => ({ word, color, sure }));
+    return debug ? cells : cells.map(({ word, color, sure }) => ({ word, color, sure }));
   }
 
   function buildKifu(cells, turns) {
