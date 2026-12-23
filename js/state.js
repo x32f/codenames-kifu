@@ -88,7 +88,9 @@ function formatActionText(action, cards = SAMPLE_KIFU.cards) {
       return `カード選択：${word}`;
     }
     case "check":
-      return "✓";
+      return "✓ チェック";
+    case "timeout":
+      return "⏱ 時間切れ";
     case "endTurn":
       return "ターン終了";
     default:
