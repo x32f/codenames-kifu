@@ -154,33 +154,127 @@
     return debug ? cells : cells.map(({ word, color, sure }) => ({ word, color, sure }));
   }
 
-  function buildKifu(cells, turns) {
+  // 25枚の色の枚数と単語を検査して、先攻と単語の一覧を返す
+  function validateCards(cells) {
     const count = (c) => cells.filter((x) => x.color === c).length;
     const firstTeam = count("blue") > count("red") ? "blue" : "red";
     const other = firstTeam === "red" ? "blue" : "red";
-    if (count(firstTeam) !== 9 || count(other) !== 8 || count("assassin") !== 1) throw new Error(`色の枚数が不正です（赤${count("red")}、青${count("blue")}、黒${count("assassin")}）`);
+    if (count(firstTeam) !== 9 || count(other) !== 8 || count("assassin") !== 1 || count("neutral") !== 7) throw new Error(`色の枚数が不正です（赤${count("red")}、青${count("blue")}、白${count("neutral")}、黒${count("assassin")}。先攻9・後攻8・白7・黒1にしてください）`);
     const words = cells.map((c) => c.word.trim());
     if (words.some((w) => !w) || new Set(words).size !== 25) throw new Error("空欄か重複した単語があります");
-    const actions = [];
-    turns.forEach((t, n) => {
-      const team = n % 2 ? other : firstTeam;
+    return { firstTeam, other, words };
+  }
+
+  // 各ターンの手番（チーム）を、選ばれたカードの色だけから決める。ヒントを出した人の名前は使わない。
+  // ・最後の1枚以外は自チームの色のはず（外れた時点でターンが終わるため）。
+  // ・手番は先攻から交互に進むが、時間切れでターンが飛ばされると同じチームが続く。
+  //   そこで、飛ばされたターンの数が最も少なくなるように、各ターンを「何番目の手番か」に割り当てる。
+  function assignSlots(firstTeam, other, allowedTeams) {
+    const teamOf = (s) => (s % 2 ? other : firstTeam);
+    const S = allowedTeams.length * 2 + 2, INF = 1e9;
+    const cost = allowedTeams.map(() => new Array(S).fill(INF));
+    const from = allowedTeams.map(() => new Array(S).fill(-1));
+    allowedTeams.forEach((allowed, i) => {
+      for (let s = 0; s < S; s++) {
+        if (!allowed.includes(teamOf(s))) continue;
+        if (i === 0) { cost[0][s] = s; continue; }
+        for (let p = 0; p < s; p++) {
+          const c = cost[i - 1][p] + (s - p - 1);
+          if (c < cost[i][s]) { cost[i][s] = c; from[i][s] = p; }
+        }
+      }
+    });
+    const last = allowedTeams.length - 1;
+    let s = 0;
+    for (let k = 1; k < S; k++) if (cost[last][k] < cost[last][s]) s = k;
+    if (cost[last][s] >= INF) throw new Error("ログからターンのチームを決められませんでした");
+    const slots = [];
+    for (let i = last; i >= 0; i--) { slots[i] = s; s = from[i][s]; }
+    return { slots, teamOf };
+  }
+
+  // info.timeouts に、時間切れとして補った箇所を書き込む（画面での案内用）
+  function buildKifu(cells, turns, info = {}) {
+    const { firstTeam, other, words } = validateCards(cells);
+    info.timeouts = [];
+    const parsed = turns.map((t, n) => {
       const raw = String(t.count).trim();
       const num = /^(∞|inf(inity)?|unlimited|無制限|無限大?)$/i.test(raw) ? Infinity : Number(raw);
       if (num !== Infinity && (!Number.isInteger(num) || num < 0 || num > 9)) throw new Error(`この形式で保存できない枚数です: ${t.count}`);
-      actions.push({ type: "clue", team, word: t.word, count: num });
-      for (const tap of t.taps) {
+      const taps = t.taps.map((tap) => {
         const i = words.indexOf(tap.word);
         if (i < 0) throw new Error(`盤面にない単語です: ${tap.word}`);
         if (tap.color && tap.color !== cells[i].color) throw new Error(`「${tap.word}」の色がログ（${JA[tap.color]}）と違います`);
-        actions.push({ type: "guess", team, cardIndex: i });
+        return { i, color: cells[i].color };
+      });
+      // 最後以外のカードが全部同じチームの色なら、そのチームの手番
+      const body = taps.slice(0, -1).map((x) => x.color);
+      let allowed = ["red", "blue"];
+      if (body.length) {
+        if (!["red", "blue"].includes(body[0]) || body.some((c) => c !== body[0])) throw new Error(`${n + 1}番目のヒント「${t.word}」：選ばれたカードの色が不自然です（最後の1枚以外は自チームの色のはずです）`);
+        allowed = [body[0]];
       }
-      if (t.ended) actions.push({ type: "check", team });
-      if (t.ended || n < turns.length - 1) actions.push({ type: "endTurn", team });
+      return { t, num, taps, allowed };
+    });
+    const { slots, teamOf } = assignSlots(firstTeam, other, parsed.map((p) => p.allowed));
+
+    const actions = [];
+    let prevSlot = -1;
+    parsed.forEach((p, n) => {
+      // 前のターンとの間に飛ばされた手番があれば、時間切れとして補う
+      for (let s = prevSlot + 1; s < slots[n]; s++) {
+        actions.push({ type: "timeout", team: teamOf(s) }, { type: "endTurn", team: teamOf(s) });
+        info.timeouts.push({ kind: "skip", team: teamOf(s), prev: parsed[n - 1]?.t.word ?? null, next: p.t.word });
+      }
+      prevSlot = slots[n];
+      const team = teamOf(slots[n]);
+      actions.push({ type: "clue", team, word: p.t.word, count: p.num });
+      for (const tap of p.taps) actions.push({ type: "guess", team, cardIndex: tap.i });
+      const last = p.taps.at(-1);
+      const missed = last && last.color !== team; // 外れたら、その時点でターンが終わる
+      const limit = Number.isFinite(p.num) && p.num >= 1 && p.taps.length >= p.num + 1; // 枚数の上限に達したら終わる
+      if (p.t.ended) {
+        actions.push({ type: "check", team }, { type: "endTurn", team });
+      } else if (missed || limit) {
+        if (n < parsed.length - 1) actions.push({ type: "endTurn", team });
+      } else if (n < parsed.length - 1) {
+        // どの終了条件も満たさないまま次のターンへ移った：途中で時間切れ
+        actions.push({ type: "timeout", team }, { type: "endTurn", team });
+        info.timeouts.push({ kind: "mid", team, word: p.t.word });
+      }
+      // 最後のターンは、終了条件がなくても足さない（ゲーム終了か、進行中か分からないため）
     });
     return { version: 1, firstTeam, cards: cells.map((c, index) => ({ index, word: words[index], color: c.color })), actions };
   }
 
-  window.KifuImporter = { parseLog, readBoard, buildKifu };
+  // 画像ファイルから25マスを読み取る（turns を省くと、ログなしで読む）
+  async function readImage(file, turns = [{ word: "", count: "0", taps: [], ended: false }]) {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 1200 / bmp.width);
+    const cv = Object.assign(document.createElement("canvas"), { width: Math.round(bmp.width * scale), height: Math.round(bmp.height * scale) });
+    const g = cv.getContext("2d");
+    g.drawImage(bmp, 0, 0, cv.width, cv.height);
+    return readBoard(g.getImageData(0, 0, cv.width, cv.height), turns, window.KifuCodec.words);
+  }
+
+  // 5×5の盤面を、単語の入力欄と色の選択欄つきで表示する（変更は cells に反映され、container に cellchange が届く）
+  function renderCells(container, cells) {
+    container.innerHTML = "";
+    cells.forEach((c, i) => {
+      const box = document.createElement("div");
+      box.className = `card import-card color-${c.color}${c.sure ? "" : " unsure"}`;
+      const input = Object.assign(document.createElement("input"), { value: c.word, ariaLabel: `${i + 1}枚目の単語` });
+      input.addEventListener("input", () => { c.word = input.value; box.classList.remove("unsure"); container.dispatchEvent(new Event("cellchange")); });
+      const select = document.createElement("select");
+      select.ariaLabel = `${i + 1}枚目の色`;
+      for (const k of Object.keys(JA)) select.add(new Option(JA[k], k, false, k === c.color));
+      select.addEventListener("change", () => { box.classList.replace(`color-${c.color}`, `color-${select.value}`); c.color = select.value; container.dispatchEvent(new Event("cellchange")); });
+      box.append(input, select);
+      container.append(box);
+    });
+  }
+
+  window.KifuImporter = { parseLog, readBoard, buildKifu, validateCards, readImage, renderCells, JA };
 
   const $ = (id) => document.getElementById(id);
   let turns, cells;
@@ -193,27 +287,13 @@
     try {
       const file = $("shotFile").files[0];
       if (!file) throw new Error("スクショを選んでください");
+      // ログファイルを選んだ直後に押された場合に備えて、入力欄が空ならファイルから読む
+      if (!$("logText").value.trim() && $("logFile").files[0]) $("logText").value = await $("logFile").files[0].text();
       turns = parseLog($("logText").value);
       say("読み取り中…");
       await new Promise((r) => setTimeout(r, 30));
-      const bmp = await createImageBitmap(file);
-      const scale = Math.min(1, 1200 / bmp.width);
-      const cv = Object.assign(document.createElement("canvas"), { width: Math.round(bmp.width * scale), height: Math.round(bmp.height * scale) });
-      const g = cv.getContext("2d");
-      g.drawImage(bmp, 0, 0, cv.width, cv.height);
-      cells = readBoard(g.getImageData(0, 0, cv.width, cv.height), turns, window.KifuCodec.words);
-      cells.forEach((c, i) => {
-        const box = document.createElement("div");
-        box.className = `card import-card color-${c.color}${c.sure ? "" : " unsure"}`;
-        const input = Object.assign(document.createElement("input"), { value: c.word, ariaLabel: `${i + 1}枚目の単語` });
-        input.addEventListener("input", () => { c.word = input.value; box.classList.remove("unsure"); });
-        const select = document.createElement("select");
-        select.ariaLabel = `${i + 1}枚目の色`;
-        for (const k of Object.keys(JA)) select.add(new Option(JA[k], k, false, k === c.color));
-        select.addEventListener("change", () => { box.classList.replace(`color-${c.color}`, `color-${select.value}`); c.color = select.value; });
-        box.append(input, select);
-        $("importBoard").append(box);
-      });
+      cells = await readImage(file, turns);
+      renderCells($("importBoard"), cells);
       $("createBtn").hidden = false;
       say("単語と色を確認してください。オレンジ枠はログで裏付けできないマスです。");
     } catch (err) { say(err.message, true); }
@@ -221,11 +301,15 @@
 
   $("createBtn").addEventListener("click", async () => {
     try {
-      const hash = await window.KifuCodec.encodeKifuToHash(buildKifu(cells, turns));
+      const info = {};
+      const hash = await window.KifuCodec.encodeKifuToHash(buildKifu(cells, turns, info));
       $("shareUrlInput").value = `${location.origin}${location.pathname}${hash}`;
       location.hash = hash;
       window.KifuHistory?.add(hash);
-      say("棋譜を作成しました。「共有URLをコピー」で共有できます。");
+      const skipped = info.timeouts.map((x) => (x.kind === "skip"
+        ? `${JA[x.team]}チームのターン（${x.prev ? `「${x.prev}」と` : "最初の"}「${x.next}」の間）`
+        : `${JA[x.team]}チームの「${x.word}」のターン途中`));
+      say(`棋譜を作成しました。${skipped.length ? `時間切れとして補った箇所：${skipped.join("、")}。` : ""}共有は「棋譜の保存・共有」の一覧の「共有」から行えます。`);
     } catch (err) { say(err.message, true); }
   });
 })();
