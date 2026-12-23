@@ -64,7 +64,7 @@
   }
 
   // ヒントの下に、このターンで今のステップまでに選んだカードの丸を並べる。
-  // 「チェック」の手まで進んだら ✓ も付ける。
+  // 「チェック」「時間切れ」の手まで進んだら、その印（✓ ⏱）も付ける。
   function renderGuessMarks(state) {
     els.guessMarks.innerHTML = "";
     if (!state.currentClue) return;
@@ -73,8 +73,10 @@
     while (clueAt >= 0 && acts[clueAt].type !== "clue") clueAt--;
     if (clueAt < 0) return;
     for (let i = clueAt + 1; i < state.step; i++) {
-      if (acts[i].type === "check") {
-        els.guessMarks.appendChild(Object.assign(document.createElement("span"), { className: "guess-check", textContent: "✓" }));
+      // 「チェック」「時間切れ」は、選んだカードの丸の後ろに印として付ける
+      const mark = { check: "✓", timeout: "⏱" }[acts[i].type];
+      if (mark) {
+        els.guessMarks.appendChild(Object.assign(document.createElement("span"), { className: "guess-check", textContent: mark }));
       }
       if (acts[i].type !== "guess") continue;
       const color = currentKifu.cards[acts[i].cardIndex]?.color;
@@ -175,7 +177,7 @@
   // 各ターンの最後の手数（最後のカードがめくられた直後。✓で終えたターンは✓の手）
   function turnStops() {
     const acts = currentKifu.actions;
-    const picks = ["guess", "check"];
+    const picks = ["guess", "check", "timeout"];
     return acts.flatMap((a, i) => (picks.includes(a.type) && !picks.includes(acts[i + 1]?.type) ? [i + 1] : []));
   }
 
