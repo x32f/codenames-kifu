@@ -67,8 +67,14 @@
   // 「チェック」「時間切れ」の手まで進んだら、その印（✓ ⏱）も付ける。
   function renderGuessMarks(state) {
     els.guessMarks.innerHTML = "";
-    if (!state.currentClue) return;
     const acts = currentKifu.actions;
+    if (!state.currentClue) {
+      // ヒントを出さないまま時間切れでターンが飛ばされた場合は、「○チームのターン」の下に ⏱ を付ける
+      if (state.step > 0 && acts[state.step - 1].type === "timeout") {
+        els.guessMarks.appendChild(Object.assign(document.createElement("span"), { className: "guess-check", textContent: "⏱" }));
+      }
+      return;
+    }
     let clueAt = state.step - 1;
     while (clueAt >= 0 && acts[clueAt].type !== "clue") clueAt--;
     if (clueAt < 0) return;
