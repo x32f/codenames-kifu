@@ -414,3 +414,50 @@ body {
 .guess-marks { display: flex; align-items: center; gap: 6px; min-height: 22px; margin-top: 6px; }
 .guess-marks .log-dot { width: 16px; height: 16px; margin: 0; vertical-align: baseline; }
 .guess-check { font-weight: 700; color: var(--text); line-height: 1; }
+
+/* hidden 属性を、各パネルの display 指定より優先する */
+[hidden] { display: none !important; }
+
+/* 棋譜の編集（ターン単位） */
+.share-panel h3 { margin: 6px 0 0; font-size: 0.95rem; }
+.edit-turns { display: flex; flex-direction: column; gap: 10px; }
+.turn-block { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--border); border-left: 4px solid transparent; border-radius: 8px; }
+.turn-block.team-red { border-left-color: var(--red-border); background: #fff5f5; }
+.turn-block.team-blue { border-left-color: var(--blue-border); background: #f0f7ff; }
+.turn-head, .turn-clue, .turn-add, .turn-item { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.turn-title { font-weight: 700; margin-right: 2px; }
+.turn-block select, .turn-block input[type="text"] { font: inherit; font-size: 0.85rem; min-width: 0; padding: 3px 5px; }
+.turn-clue input[type="text"] { flex: 1; }
+.turn-block button { padding: 2px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font: inherit; font-size: 0.85rem; cursor: pointer; }
+.turn-block button:disabled { opacity: 0.4; cursor: not-allowed; }
+.turn-head .push { margin-left: auto; }
+.turn-limit { font-size: 0.8rem; color: var(--muted); }
+.turn-limit.over { color: var(--red-revealed); font-weight: 700; }
+.turn-items { display: flex; flex-direction: column; gap: 4px; }
+.turn-item { padding: 3px 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.7); }
+.turn-item .item-no { min-width: 1.6em; font-variant-numeric: tabular-nums; font-weight: 700; }
+.turn-item select.item-card { flex: 1; }
+.turn-item .push { margin-left: auto; }
+.turn-end { font-size: 0.85rem; display: flex; align-items: center; gap: 6px; }
+.turn-block .tools { display: flex; gap: 4px; margin-left: auto; }
+.turn-item select.item-card { flex-basis: 100%; }
+
+/* 単語の初期表示「#番号」（空欄のときだけ灰色で出る） */
+.import-card input::placeholder { color: #9ca3af; opacity: 1; }
+
+/* 「ターンを編集する」の折りたたみ */
+.turn-details { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: #fafafa; }
+.turn-details > summary { cursor: pointer; font-weight: 700; list-style: none; }
+.turn-details > summary::-webkit-details-marker { display: none; }
+.turn-details > summary::before { content: "[＋] "; color: var(--blue-border); }
+.turn-details[open] > summary::before { content: "[－] "; }
+.turn-details[open] > summary { margin-bottom: 8px; }
+.turn-details > .share-actions { margin-top: 8px; }
+
+/* カードの入れ替え（ドラッグ） */
+.import-card { position: relative; }
+.drag-handle { display: block; width: 100%; height: 18px; line-height: 18px; text-align: center; font-size: 14px; color: var(--muted); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; border-radius: 4px; background: rgba(255, 255, 255, 0.55); }
+.drag-handle:active { cursor: grabbing; }
+.import-card.dragging { opacity: 0.35; }
+.import-card.drop-target { outline: 3px dashed #f59e0b; outline-offset: 1px; }
+.drag-ghost { position: fixed; z-index: 1000; pointer-events: none; padding: 4px 10px; background: #fff; border: 2px solid #f59e0b; border-radius: 8px; font-weight: 700; font-size: 0.85rem; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); }
