@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>コードネーム棋譜ビューア</title>
-  <link rel="stylesheet" href="css/style.css?v=17" />
+  <link rel="stylesheet" href="css/style.css?v=22" />
 </head>
 <body>
   <header class="header">
@@ -54,17 +54,33 @@
       <ol id="actionLog" class="action-log"></ol>
     </section>
 
-    <section class="share-panel">
-      <h2>棋譜を作成</h2>
-      <label>終了時の盤面のスクリーンショット <input id="shotFile" type="file" accept="image/*" /></label>
+    <section id="createPanel" class="share-panel">
+      <h2 id="createTitle">棋譜を作成</h2>
+      <p id="editNote" class="shortcut-hint" hidden>編集した内容は、元の棋譜とは別の棋譜として保存されます（元の棋譜は変わりません）。</p>
+      <p class="shortcut-hint">スクショとログは、どちらか一方だけでも、どちらもなしでも作成できます。</p>
+      <label>スクリーンショット <input id="shotFile" type="file" accept="image/*" /></label>
       <label>ログのテキストファイル <input id="logFile" type="file" accept=".txt,text/plain" /></label>
       <textarea id="logText" rows="5" placeholder="ログを直接貼り付けることもできます" aria-label="ゲームログ"></textarea>
       <div class="share-actions">
         <button id="readBtn" type="button">読み取る</button>
         <span id="importStatus" class="share-feedback" role="status"></span>
       </div>
+      <h3>カードの配置</h3>
       <div id="importBoard" class="board"></div>
-      <div class="share-actions"><button id="createBtn" type="button" hidden>棋譜を作成して表示</button></div>
+      <details id="turnDetails" class="turn-details">
+        <summary>ターンを編集する</summary>
+        <div id="editTurns" class="edit-turns"></div>
+        <div class="share-actions">
+          <button id="addTurnBtn" type="button">＋ターンを追加</button>
+          <button id="addSkipBtn" type="button">＋時間切れで飛ばされたターンを追加</button>
+          <button id="rederiveBtn" type="button">ログからターンを作り直す</button>
+        </div>
+      </details>
+      <div class="share-actions">
+        <button id="createBtn" type="button">棋譜を作成して表示</button>
+        <button id="cancelEditBtn" type="button" hidden>編集をやめる</button>
+      </div>
+      <span id="createStatus" class="share-feedback" role="status"></span>
     </section>
 
     <section class="share-panel">
@@ -91,9 +107,10 @@
 
   <script src="js/state.js?v=18"></script>
   <script src="js/codec.js?v=18"></script>
-  <script src="js/viewer.js?v=19"></script>
+  <script src="js/viewer.js?v=21"></script>
   <script src="js/charreader.js?v=16"></script>
-  <script src="js/importer.js?v=19"></script>
-  <script src="js/history.js?v=8"></script>
+  <script src="js/importer.js?v=23"></script>
+  <script src="js/creator.js?v=23"></script>
+  <script src="js/history.js?v=21"></script>
 </body>
 </html>
