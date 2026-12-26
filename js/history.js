@@ -26,6 +26,8 @@
     for (const li of $("historyList").children) {
       const current = li.dataset.hash === location.hash;
       li.classList.toggle("current", current);
+      li.openBtn.hidden = current;
+      li.editBtn.hidden = !current;
       li.querySelector(".current-badge").hidden = !current;
     }
   }
@@ -38,9 +40,17 @@
       const name = Object.assign(document.createElement("span"), { textContent: item.name });
       li.dataset.hash = item.hash;
       name.prepend(Object.assign(document.createElement("strong"), { className: "current-badge", textContent: "表示中" }));
+      // 表示中の行は、すでに開いているので「開く」の代わりに「編集」を出す
+      const openBtn = button("開く", () => { location.hash = item.hash; window.scrollTo({ top: 0, behavior: "smooth" }); });
+      const editBtn = button("編集", async () => {
+        try { window.KifuCreator.edit(await window.KifuCodec.decodeKifuFromHash(item.hash), item.hash); }
+        catch (err) { say(err.message, true); }
+      });
+      li.openBtn = openBtn; li.editBtn = editBtn;
       li.append(
         name,
-        button("開く", () => { location.hash = item.hash; window.scrollTo({ top: 0, behavior: "smooth" }); }),
+        openBtn,
+        editBtn,
         button("共有", async () => {
           const url = `${location.origin}${location.pathname}${item.hash}`;
           try {
