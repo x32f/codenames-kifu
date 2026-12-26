@@ -290,5 +290,7 @@
     }
   });
 
+  window.KifuViewer = { getKifu: () => currentKifu };
+
   initFromHash();
 })();
