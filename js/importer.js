@@ -201,12 +201,57 @@
     return { slots, teamOf };
   }
 
+  // ゲームが決着したか：暗殺者を選んだ、または、どちらかのチームのカードが全部めくられた
+  function isGameOver(revealed, cells) {
+    const idx = [...revealed];
+    if (idx.some((i) => cells[i]?.color === "assassin")) return true;
+    return ["red", "blue"].some((color) => {
+      const all = cells.map((c, i) => (c.color === color ? i : -1)).filter((i) => i >= 0);
+      return all.length > 0 && all.every((i) => revealed.has(i));
+    });
+  }
+
+  // 1ターン = { team, skipped（ヒントを出せないまま時間切れ）, word, count, cards（選んだカードの番号の列）, ended（推測終了） }。
+  // ここから、棋譜の操作（ヒント・カード選択・✓・⏱・ターン終了）を、次の規則で自動で決める。
+  //  ・推測終了にチェックがある → ✓ とターン終了
+  //  ・最後に選んだカードが自チームの色ではない（外れ）／ヒントの枚数+1枚に達した → ターン終了
+  //  ・ゲームが決着した → 何も足さない
+  //  ・どの終了条件も満たさないまま次のターンがある → 途中で時間切れ（⏱ とターン終了）
+  //  ・最新のターンで、どの終了条件も満たさない → ターン終了は入れない（進行中）
+  //  ・skipped のターン → ⏱ とターン終了
   // info.timeouts に、時間切れとして補った箇所を書き込む（画面での案内用）
-  function buildKifu(cells, turns, info = {}) {
+  function turnsToActions(list, cells, info = {}) {
+    info.timeouts ??= [];
+    const out = [], revealed = new Set();
+    const clueWord = (from, step) => { for (let k = from; k >= 0 && k < list.length; k += step) if (!list[k].skipped) return list[k].word; return null; };
+    list.forEach((t, n) => {
+      const team = t.team;
+      if (t.skipped) {
+        out.push({ type: "timeout", team }, { type: "endTurn", team });
+        info.timeouts.push({ kind: "skip", team, prev: clueWord(n - 1, -1), next: clueWord(n + 1, 1) });
+        return;
+      }
+      out.push({ type: "clue", team, word: t.word.trim(), count: t.count });
+      for (const ci of t.cards) { out.push({ type: "guess", team, cardIndex: ci }); revealed.add(ci); }
+      if (isGameOver(revealed, cells)) return;
+      const lastColor = t.cards.length ? cells[t.cards.at(-1)]?.color : null;
+      const missed = lastColor && lastColor !== team;
+      const limit = Number.isFinite(t.count) && t.count >= 1 && t.cards.length >= t.count + 1;
+      if (t.ended && !limit) out.push({ type: "check", team }, { type: "endTurn", team });
+      else if (missed || limit) out.push({ type: "endTurn", team });
+      else if (n < list.length - 1) {
+        out.push({ type: "timeout", team }, { type: "endTurn", team });
+        info.timeouts.push({ kind: "mid", team, word: t.word.trim() });
+      }
+    });
+    return out;
+  }
+
+  // ログから、ターンの一覧（上の形）と、盤面の単語を作る
+  function buildTurns(cells, logTurns, info = {}) {
     const { firstTeam, other, words } = validateCards(cells);
-    info.timeouts = [];
     const used = new Set();
-    const parsed = turns.map((t, n) => {
+    const parsed = logTurns.map((t, n) => {
       const raw = String(t.count).trim();
       const num = /^(∞|inf(inity)?|unlimited|無制限|無限大?)$/i.test(raw) ? Infinity : Number(raw);
       if (num !== Infinity && (!Number.isInteger(num) || num < 0 || num > 9)) throw new Error(`この形式で保存できない枚数です: ${t.count}`);
@@ -235,8 +280,8 @@
     });
     // 空行の情報があれば手がかりにする。カードの色と食い違うときは、空行を使わずに判定する
     const allowedList = parsed.map((p) => p.allowed);
-    const hasBlankInfo = turns.slice(1).some((t) => t.blankBefore);
-    const sameTeam = hasBlankInfo ? turns.map((t, n) => (n > 0 ? !t.blankBefore : undefined)) : null;
+    const hasBlankInfo = logTurns.slice(1).some((t) => t.blankBefore);
+    const sameTeam = hasBlankInfo ? logTurns.map((t, n) => (n > 0 ? !t.blankBefore : undefined)) : null;
     let assigned;
     try {
       assigned = assignSlots(firstTeam, other, allowedList, sameTeam);
@@ -246,33 +291,21 @@
       info.blankLinesIgnored = true;
     }
     const { slots, teamOf } = assigned;
-
-    const actions = [];
+    // 前のターンとの間に飛ばされた手番があれば、時間切れのターンとして補う
+    const model = [];
     let prevSlot = -1;
     parsed.forEach((p, n) => {
-      // 前のターンとの間に飛ばされた手番があれば、時間切れとして補う
-      for (let s = prevSlot + 1; s < slots[n]; s++) {
-        actions.push({ type: "timeout", team: teamOf(s) }, { type: "endTurn", team: teamOf(s) });
-        info.timeouts.push({ kind: "skip", team: teamOf(s), prev: parsed[n - 1]?.t.word ?? null, next: p.t.word });
-      }
+      for (let s = prevSlot + 1; s < slots[n]; s++) model.push({ team: teamOf(s), skipped: true, word: "", count: 1, cards: [], ended: false });
       prevSlot = slots[n];
-      const team = teamOf(slots[n]);
-      actions.push({ type: "clue", team, word: p.t.word, count: p.num });
-      for (const tap of p.taps) actions.push({ type: "guess", team, cardIndex: tap.i });
-      const last = p.taps.at(-1);
-      const missed = last && last.color !== team; // 外れたら、その時点でターンが終わる
-      const limit = Number.isFinite(p.num) && p.num >= 1 && p.taps.length >= p.num + 1; // 枚数の上限に達したら終わる
-      if (p.t.ended) {
-        actions.push({ type: "check", team }, { type: "endTurn", team });
-      } else if (missed || limit) {
-        if (n < parsed.length - 1) actions.push({ type: "endTurn", team });
-      } else if (n < parsed.length - 1) {
-        // どの終了条件も満たさないまま次のターンへ移った：途中で時間切れ
-        actions.push({ type: "timeout", team }, { type: "endTurn", team });
-        info.timeouts.push({ kind: "mid", team, word: p.t.word });
-      }
-      // 最後のターンは、終了条件がなくても足さない（ゲーム終了か、進行中か分からないため）
+      model.push({ team: teamOf(slots[n]), skipped: false, word: p.t.word, count: p.num, cards: p.taps.map((x) => x.i), ended: !!p.t.ended });
     });
+    return { firstTeam, words, model };
+  }
+
+  function buildKifu(cells, logTurns, info = {}) {
+    info.timeouts = [];
+    const { firstTeam, words, model } = buildTurns(cells, logTurns, info);
+    const actions = turnsToActions(model, cells, info);
     return { version: 1, firstTeam, cards: cells.map((c, index) => ({ index, word: words[index], color: c.color })), actions };
   }
 
@@ -343,6 +376,7 @@
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", up);
       handle.removeEventListener("pointercancel", cancel);
+      handle.removeEventListener("lostpointercapture", cancel);
       ghost.remove();
       srcBox.classList.remove("dragging");
       target?.classList.remove("drop-target");
@@ -353,6 +387,7 @@
     handle.addEventListener("pointermove", move);
     handle.addEventListener("pointerup", up);
     handle.addEventListener("pointercancel", cancel);
+    handle.addEventListener("lostpointercapture", cancel); // 取っ手が画面から消えた場合も、後始末をする
     move(e);
   }
 
@@ -380,5 +415,5 @@
     });
   }
 
-  window.KifuImporter = { parseLog, readBoard, buildKifu, validateCards, readImage, renderCells, cellsFromLog, defaultCells, JA };
+  window.KifuImporter = { parseLog, readBoard, buildKifu, buildTurns, turnsToActions, isGameOver, validateCards, readImage, renderCells, cellsFromLog, defaultCells, JA };
 })();
