@@ -2,9 +2,8 @@
 // スクショ・ログは、どちらか一方だけでも、どちらもなしでもよい。ターンは畳まれた欄で編集できる。
 (() => {
   const $ = (id) => document.getElementById(id);
-  const { parseLog, readImage, buildKifu, validateCards, renderCells, cellsFromLog, defaultCells, JA } = window.KifuImporter;
+  const { parseLog, readImage, buildTurns, turnsToActions, isGameOver, validateCards, renderCells, cellsFromLog, defaultCells, JA } = window.KifuImporter;
   const TEAM = { red: "赤", blue: "青" };
-  const ITEM = { guess: "カード選択", check: "✓", timeout: "⏱" };
 
   let cells = defaultCells();
   let turns = [];
@@ -17,29 +16,22 @@
   const sayCreate = (msg, error = false) => { $("createStatus").textContent = msg; $("createStatus").classList.toggle("error", error); };
 
   // ---------- ターンの編集モデル ----------
-  // 1ターン = { team, hasClue, word, count, items: [{type, cardIndex?}], ended }
+  // 1ターン = { team, skipped（時間切れ：ヒントを出せなかった）, word, count, cards（選んだカードの番号の列）, ended（推測終了） }
+  // 「ターン終了」と、途中の時間切れ（⏱）は、保存するときに規則で自動で決める（importer.js の turnsToActions）。
   function toTurns(actions) {
     const out = [];
     let cur = null;
-    const begin = (team, extra = {}) => { cur = { team, hasClue: false, word: "", count: 1, items: [], ended: false, ...extra }; out.push(cur); };
+    const begin = (team, extra = {}) => { cur = { team, skipped: false, word: "", count: 1, cards: [], ended: false, ...extra }; out.push(cur); };
     for (const a of actions) {
-      if (a.type === "clue") begin(a.team, { hasClue: true, word: a.word, count: a.count });
-      else if (a.type === "endTurn") { if (!cur) begin(a.team); cur.ended = true; cur = null; }
+      if (a.type === "clue") begin(a.team, { word: a.word, count: a.count });
+      else if (a.type === "endTurn") cur = null;
+      else if (a.type === "timeout") { if (!cur) begin(a.team, { skipped: true }); } // ターンの途中の時間切れは、自動で決めるので読み飛ばす
       else {
         if (!cur) begin(a.team);
-        cur.items.push(a.type === "guess" ? { type: "guess", cardIndex: a.cardIndex } : { type: a.type });
+        if (a.type === "guess") cur.cards.push(a.cardIndex);
+        else if (a.type === "check") cur.ended = true;
       }
     }
-    return out;
-  }
-
-  function toActions(list) {
-    const out = [];
-    list.forEach((t, n) => {
-      if (t.hasClue) out.push({ type: "clue", team: t.team, word: t.word.trim(), count: t.count });
-      for (const it of t.items) out.push(it.type === "guess" ? { type: "guess", team: t.team, cardIndex: it.cardIndex } : { type: it.type, team: t.team });
-      if (t.ended || n < list.length - 1) out.push({ type: "endTurn", team: t.team });
-    });
     return out;
   }
 
@@ -49,9 +41,8 @@
   };
   const opposite = (t) => (t === "red" ? "blue" : "red");
 
-  // カード選択の上限：ヒントの枚数+1（0と∞は上限なし）
-  const limitOf = (t) => (t.hasClue && Number.isFinite(t.count) && t.count >= 1 ? t.count + 1 : Infinity);
-  const guessesOf = (t) => t.items.filter((it) => it.type === "guess").length;
+  // カード選択の上限：ヒントの枚数+1（0と∞は上限なし）。時間切れのターンは、カードを選べない
+  const limitOf = (t) => (t.skipped ? 0 : Number.isFinite(t.count) && t.count >= 1 ? t.count + 1 : Infinity);
 
   // 空欄のカードは「#番号」で表す
   const cardLabel = (i) => {
@@ -60,7 +51,7 @@
   };
 
   function freeCard() {
-    const picked = new Set(turns.flatMap((t) => t.items.filter((it) => it.type === "guess").map((it) => it.cardIndex)));
+    const picked = new Set(turns.flatMap((t) => t.cards));
     const free = cells.findIndex((_, i) => !picked.has(i));
     return free < 0 ? 0 : free;
   }
@@ -79,29 +70,30 @@
     return s;
   }
 
-  function button(text, title, onClick, disabled = false) {
-    const b = el("button", { type: "button", textContent: text, title, ariaLabel: title, disabled });
+  function button(text, title, onClick, disabled = false, className = "") {
+    const b = el("button", { type: "button", textContent: text, title, ariaLabel: title, disabled, className });
     b.addEventListener("click", onClick);
     return b;
   }
 
+  function checkbox(label, checked, onChange, disabled = false) {
+    const input = el("input", { type: "checkbox", checked, disabled });
+    input.addEventListener("change", () => onChange(input.checked));
+    return el("label", { className: "turn-check" }, input, label);
+  }
+
   const swap = (list, i, j) => { [list[i], list[j]] = [list[j], list[i]]; };
 
-  function newTurn(team, skipped = false) {
-    return skipped
-      ? { team, hasClue: false, word: "", count: 1, items: [{ type: "timeout" }], ended: true }
-      : { team, hasClue: true, word: "", count: 1, items: [], ended: true };
-  }
+  // 並べ替えの↑↓は左側に、削除の✕は右端に置く（押し間違いを防ぐため、離して配置する）
+  const updown = (list, k, what, rerender) => el("span", { className: "updown" },
+    button("↑", `${what}を上へ`, () => { swap(list, k - 1, k); rerender(); }, k === 0),
+    button("↓", `${what}を下へ`, () => { swap(list, k, k + 1); rerender(); }, k === list.length - 1));
 
   // ---------- 画面 ----------
   // 2枚のカードを入れ替える。カードを選んでいたターンの内容も、カードに合わせて付け替える
   function swapCells(i, j) {
     [cells[i], cells[j]] = [cells[j], cells[i]];
-    for (const t of turns) for (const it of t.items) {
-      if (it.type !== "guess") continue;
-      if (it.cardIndex === i) it.cardIndex = j;
-      else if (it.cardIndex === j) it.cardIndex = i;
-    }
+    for (const t of turns) t.cards = t.cards.map((c) => (c === i ? j : c === j ? i : c));
     renderBoard();
     renderTurns();
   }
@@ -112,64 +104,41 @@
     const box = $("editTurns");
     box.innerHTML = "";
     turns.forEach((t, n) => {
+      const limit = limitOf(t), g = t.cards.length, full = !t.skipped && g >= limit;
+      if (full) t.ended = false; // 上限に達したターンは自動で終わるので、推測終了は付けられない
       const block = el("div", { className: `turn-block team-${t.team}` });
-      const limit = limitOf(t), g = guessesOf(t);
 
-      const head = el("div", { className: "turn-head" },
+      block.append(el("div", { className: "turn-head" },
+        updown(turns, n, "ターン", renderTurns),
         el("span", { className: "turn-title", textContent: `ターン${n + 1}` }),
         select(Object.entries(TEAM), t.team, (v) => { t.team = v; renderTurns(); }, `ターン${n + 1}のチーム`),
-        el("label", { className: "turn-end" }, el("input", { type: "checkbox", checked: t.hasClue }), "ヒントあり"),
-        el("span", { className: "tools" },
-          button("↑", "ターンを上へ", () => { swap(turns, n - 1, n); renderTurns(); }, n === 0),
-          button("↓", "ターンを下へ", () => { swap(turns, n, n + 1); renderTurns(); }, n === turns.length - 1),
-          button("＋", "この下にターンを追加", () => { turns.splice(n + 1, 0, newTurn(opposite(t.team))); renderTurns(); }),
-          button("✕", "このターンを削除", () => { turns.splice(n, 1); renderTurns(); }))
-      );
-      head.querySelector("input").addEventListener("change", (e) => { t.hasClue = e.target.checked; renderTurns(); });
-      block.append(head);
+        checkbox("時間切れ", t.skipped, (v) => { t.skipped = v; renderTurns(); }),
+        button("✕", "このターンを削除", () => { turns.splice(n, 1); renderTurns(); }, false, "del")));
 
-      if (t.hasClue) {
-        const word = el("input", { type: "text", value: t.word, placeholder: "ヒントの単語", ariaLabel: `ターン${n + 1}のヒント` });
-        word.addEventListener("input", () => { t.word = word.value; });
-        const counts = [...Array.from({ length: 10 }, (_, k) => [k, String(k)]), ["inf", "∞"]];
-        const info = el("span", { className: `turn-limit${g > limit ? " over" : ""}`, textContent: Number.isFinite(limit) ? `カード選択 ${g} / ${limit}` : `カード選択 ${g}（上限なし）` });
-        block.append(el("div", { className: "turn-clue" }, word,
-          select(counts, t.count === Infinity ? "inf" : t.count, (v) => { t.count = v === "inf" ? Infinity : Number(v); renderTurns(); }, `ターン${n + 1}の枚数`), info));
+      if (t.skipped) {
+        block.append(el("p", { className: "shortcut-hint", textContent: "ヒントを出せないまま、時間切れでスキップされたターンです。" }));
+        box.append(block);
+        return;
       }
+
+      const word = el("input", { type: "text", value: t.word, placeholder: "ヒントの単語", ariaLabel: `ターン${n + 1}のヒント` });
+      word.addEventListener("input", () => { t.word = word.value; });
+      const counts = [...Array.from({ length: 10 }, (_, k) => [k, String(k)]), ["inf", "∞"]];
+      block.append(el("div", { className: "turn-clue" }, word,
+        select(counts, t.count === Infinity ? "inf" : t.count, (v) => { t.count = v === "inf" ? Infinity : Number(v); renderTurns(); }, `ターン${n + 1}の枚数`),
+        el("span", { className: `turn-limit${g > limit ? " over" : ""}`, textContent: Number.isFinite(limit) ? `カード選択 ${g} / ${limit}` : `カード選択 ${g}（上限なし）` })));
 
       const items = el("div", { className: "turn-items" });
-      t.items.forEach((it, k) => {
-        const row = el("div", { className: "turn-item" }, el("span", { className: "item-no", textContent: `${k + 1}.` }));
-        row.append(select(Object.entries(ITEM), it.type, (v) => {
-          if (v === "guess") {
-            if (!t.hasClue) { sayCreate("ヒントのないターンでは、カード選択できません", true); return renderTurns(); }
-            if (g >= limit) { sayCreate(`カード選択は、ヒントの枚数+1（${limit}個）までです`, true); return renderTurns(); }
-            t.items[k] = { type: "guess", cardIndex: freeCard() };
-          } else t.items[k] = { type: v };
-          renderTurns();
-        }, `ターン${n + 1}の${k + 1}番目の種類`));
-        row.append(el("span", { className: "tools" },
-          button("↑", "上へ", () => { swap(t.items, k - 1, k); renderTurns(); }, k === 0),
-          button("↓", "下へ", () => { swap(t.items, k, k + 1); renderTurns(); }, k === t.items.length - 1),
-          button("✕", "削除", () => { t.items.splice(k, 1); renderTurns(); })));
-        // カードの選択欄は、単語が読めるよう2段目に広く出す
-        if (it.type === "guess") row.append(select(cells.map((_, i) => [i, cardLabel(i)]), it.cardIndex, (v) => { it.cardIndex = Number(v); }, `ターン${n + 1}の${k + 1}番目のカード`, "item-card"));
-        items.append(row);
-      });
+      t.cards.forEach((ci, k) => items.append(el("div", { className: "turn-item" },
+        updown(t.cards, k, "カード選択", renderTurns),
+        el("span", { className: "item-no", textContent: `${k + 1}.` }),
+        select(cells.map((_, i) => [i, cardLabel(i)]), ci, (v) => { t.cards[k] = Number(v); }, `ターン${n + 1}の${k + 1}番目のカード`, "item-card"),
+        button("✕", "このカード選択を削除", () => { t.cards.splice(k, 1); renderTurns(); }, false, "del"))));
       block.append(items);
 
-      const addItem = (type) => { t.items.push(type === "guess" ? { type, cardIndex: freeCard() } : { type }); renderTurns(); };
       block.append(el("div", { className: "turn-add" },
-        button("＋カード選択", "カード選択を追加", () => addItem("guess"), !t.hasClue || g >= limit),
-        button("＋✓", "チェックを追加", () => addItem("check")),
-        button("＋⏱", "時間切れを追加", () => addItem("timeout"))));
-
-      // 最後のターンだけ、終了するかどうかを選べる（途中のターンは必ず終了する）
-      if (n === turns.length - 1) {
-        const end = el("label", { className: "turn-end" }, el("input", { type: "checkbox", checked: t.ended }), "このターンの最後に「ターン終了」を入れる");
-        end.querySelector("input").addEventListener("change", (e) => { t.ended = e.target.checked; });
-        block.append(end);
-      }
+        button("＋カード選択", "カード選択を追加", () => { t.cards.push(freeCard()); renderTurns(); }, full),
+        checkbox("推測終了", t.ended, (v) => { t.ended = v; }, full)));
       box.append(block);
     });
     if (!turns.length) box.append(el("p", { className: "shortcut-hint", textContent: "ターンがありません（盤面だけの棋譜になります）" }));
@@ -217,14 +186,15 @@
   // ログからターンを作る（盤面は今の内容を使う）。結果の案内文を返す
   function deriveTurns() {
     try {
-      const info = {};
-      turns = toTurns(buildKifu(cells, logTurns, info).actions);
+      const info = { timeouts: [] };
+      turns = buildTurns(cells, logTurns, info).model;
+      turnsToActions(turns, cells, info); // 時間切れとして補った箇所を、案内用に集める
       renderTurns();
       const sk = skippedText(info.timeouts);
       return { text: `ログからターンを作りました（${turns.length}ターン）。${sk.length ? `時間切れとして補った箇所：${sk.join("、")}。` : ""}${info.blankLinesIgnored ? "ログの空行（チームの切り替わり）とカードの色が食い違うため、空行は使わずに判定しました。" : ""}`, error: false };
     } catch (err) {
       renderTurns();
-      return { text: `ログからターンを作れませんでした：${err.message}　配置を直して「ログからターンを作り直す」を押してください。`, error: true };
+      return { text: `ログからターンを作れませんでした：${err.message}　配置を直して「ログを再読み込み」を押してください。`, error: true };
     }
   }
 
@@ -264,7 +234,9 @@
     try {
       const text = await logText();
       if (!text) throw new Error("ログがありません");
-      logTurns = parseLog(text);
+      const parsed = parseLog(text);
+      if (turns.length && !window.confirm("ログを再読み込みすると、今のターンの編集内容は、ログの内容で置き換わります。よろしいですか？")) return;
+      logTurns = parsed;
       const r = deriveTurns();
       sayRead(r.text, r.error);
     } catch (err) { sayRead(err.message, true); }
@@ -273,21 +245,25 @@
   // ---------- 作成・保存 ----------
   function buildFromEditor() {
     const { firstTeam: first, words } = validateCards(cells);
-    const picked = new Map();
+    const picked = new Map(), revealed = new Set();
+    let overAt = 0;
     turns.forEach((t, n) => {
       const at = `ターン${n + 1}`;
-      if (t.hasClue && !t.word.trim()) throw new Error(`${at}：ヒントの単語が空です`);
+      if (overAt) throw new Error(`${at}：ゲームはターン${overAt}で決着しているので、これ以降のターンは入れられません`);
+      if (t.skipped) return;
+      if (!t.word.trim()) throw new Error(`${at}：ヒントの単語が空です`);
       const limit = limitOf(t);
-      if (guessesOf(t) > limit) throw new Error(`${at}：カード選択が上限（ヒントの枚数+1＝${limit}個）を超えています`);
-      for (const it of t.items) {
-        if (it.type !== "guess") continue;
-        if (!t.hasClue) throw new Error(`${at}：ヒントのないターンでは、カード選択できません`);
-        if (!Number.isInteger(it.cardIndex) || it.cardIndex < 0 || it.cardIndex > 24) throw new Error(`${at}：カードを選んでください`);
-        if (picked.has(it.cardIndex)) throw new Error(`${at}：${it.cardIndex + 1}枚目「${words[it.cardIndex]}」は、ターン${picked.get(it.cardIndex)}ですでに選ばれています`);
-        picked.set(it.cardIndex, n + 1);
-      }
+      if (t.cards.length > limit) throw new Error(`${at}：カード選択が上限（ヒントの枚数+1＝${limit}個）を超えています`);
+      t.cards.forEach((ci, k) => {
+        if (!Number.isInteger(ci) || ci < 0 || ci > 24) throw new Error(`${at}：カードを選んでください`);
+        if (picked.has(ci)) throw new Error(`${at}：${ci + 1}枚目「${words[ci]}」は、ターン${picked.get(ci)}ですでに選ばれています`);
+        // 外れたカード（自チームの色ではないカード）を選んだ時点で、ターンは終わる
+        if (k < t.cards.length - 1 && cells[ci].color !== t.team) throw new Error(`${at}：${k + 1}番目の「${words[ci]}」は自チームの色ではないので、ここでターンが終わります。この後のカード選択は入れられません`);
+        picked.set(ci, n + 1); revealed.add(ci);
+      });
+      if (isGameOver(revealed, cells)) overAt = n + 1;
     });
-    const actions = toActions(turns);
+    const actions = turnsToActions(turns, cells);
     if (actions.length > 255) throw new Error(`操作が多すぎます（${actions.length}個。255個まで）`);
     return { version: 1, firstTeam: first, cards: cells.map((c, index) => ({ index, word: words[index], color: c.color })), actions };
   }
@@ -311,18 +287,19 @@
   $("readBtn").addEventListener("click", read);
   $("rederiveBtn").addEventListener("click", rederive);
   $("createBtn").addEventListener("click", create);
-  $("cancelEditBtn").addEventListener("click", () => { resetBlank(); sayCreate(""); });
-  $("addTurnBtn").addEventListener("click", () => addTurn(false));
-  $("addSkipBtn").addEventListener("click", () => addTurn(true));
+  $("cancelEditBtn").addEventListener("click", () => {
+    if (!window.confirm("編集内容を破棄して、編集をやめますか？")) return;
+    resetBlank(); sayCreate("");
+  });
+  $("addTurnBtn").addEventListener("click", addTurn);
   $("importBoard").addEventListener("cellchange", () => {
     // 単語や色を直したら、カード選択の候補の表示も更新する
     document.querySelectorAll("#editTurns select.item-card").forEach((s) => [...s.options].forEach((o, i) => { o.textContent = cardLabel(i); }));
   });
 
-  function addTurn(skipped) {
+  function addTurn() {
     const last = turns.at(-1);
-    if (last) last.ended = true; // 次のターンがあるので、前のターンは終了している
-    turns.push(newTurn(last ? opposite(last.team) : firstTeam(), skipped));
+    turns.push({ team: last ? opposite(last.team) : firstTeam(), skipped: false, word: "", count: 1, cards: [], ended: false });
     $("turnDetails").open = true;
     renderTurns();
     $("editTurns").lastElementChild?.scrollIntoView({ block: "nearest" });
