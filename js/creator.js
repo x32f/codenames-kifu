@@ -1,5 +1,5 @@
 // 棋譜の作成・編集パネル。
-// スクショ・ログは、どちらか一方だけでも、どちらもなしでもよい。ターンは畳まれた欄で編集できる。
+// スクショ・ログは省略できる（何も入れずに「読み取る」を押すと、空の盤面から始まる）。編集画面は、読み取り後・編集の開始後に出る。
 (() => {
   const $ = (id) => document.getElementById(id);
   const { parseLog, readImage, buildTurns, turnsToActions, isGameOver, validateCards, renderCells, cellsFromLog, defaultCells, JA } = window.KifuImporter;
@@ -41,8 +41,8 @@
   };
   const opposite = (t) => (t === "red" ? "blue" : "red");
 
-  // カード選択の上限：ヒントの枚数+1（0と∞は上限なし）。時間切れのターンは、カードを選べない
-  const limitOf = (t) => (t.skipped ? 0 : Number.isFinite(t.count) && t.count >= 1 ? t.count + 1 : Infinity);
+  // カード選択の上限：ヒントの枚数+1（0と∞は上限なし）
+  const limitOf = (t) => (Number.isFinite(t.count) && t.count >= 1 ? t.count + 1 : Infinity);
 
   // 空欄のカードは「#番号」で表す
   const cardLabel = (i) => {
@@ -51,7 +51,7 @@
   };
 
   function freeCard() {
-    const picked = new Set(turns.flatMap((t) => t.cards));
+    const picked = new Set(turns.filter((t) => !t.skipped).flatMap((t) => t.cards)); // 時間切れのターンの内容は、保存されないので除く
     const free = cells.findIndex((_, i) => !picked.has(i));
     return free < 0 ? 0 : free;
   }
@@ -82,12 +82,69 @@
     return el("label", { className: "turn-check" }, input, label);
   }
 
-  const swap = (list, i, j) => { [list[i], list[j]] = [list[j], list[i]]; };
+  // ---------- ドラッグでの並べ替え ----------
+  // 取っ手（⠿）をつかんで、入れたい位置で離す。マウスでも指でも動く（ポインターイベント）。
+  // container の子（selector に合うもの）を並べ替え、離したときに onMove(元の位置, 新しい位置) を呼ぶ。
+  function startReorder(e, { container, selector, from, label, onMove }) {
+    const handle = e.currentTarget;
+    if (e.button || handle.getAttribute("aria-disabled") === "true") return;
+    e.preventDefault();
+    handle.setPointerCapture(e.pointerId);
+    const items = [...container.querySelectorAll(selector)];
+    const src = items[from];
+    src.classList.add("dragging");
+    const ghost = el("div", { className: "drag-ghost", textContent: label });
+    document.body.append(ghost);
+    let ins = from, last = e, raf = 0, marked = null;
+    const mark = () => {
+      marked?.classList.remove("drop-before", "drop-after");
+      marked = null;
+      if ((ins > from ? ins - 1 : ins) === from) return; // 元の位置に戻るだけなら、印は出さない
+      marked = ins < items.length ? items[ins] : items.at(-1);
+      marked.classList.add(ins < items.length ? "drop-before" : "drop-after");
+    };
+    const move = (ev) => {
+      last = ev;
+      ghost.style.left = `${ev.clientX + 12}px`;
+      ghost.style.top = `${ev.clientY + 12}px`;
+      // 指（カーソル）より上に中心がある要素の数 = 入れたい位置
+      ins = items.filter((it) => { const r = it.getBoundingClientRect(); return r.top + r.height / 2 < ev.clientY; }).length;
+      // リストから大きく外れた位置では、動かさない（誤って先頭や末尾に移ってしまうのを防ぐ）
+      const area = container.getBoundingClientRect();
+      if (ev.clientY < area.top - 60 || ev.clientY > area.bottom + 60) ins = from;
+      mark();
+    };
+    // 画面の上下の端に近づけている間は、自動でスクロールする
+    const tick = () => {
+      const y = last.clientY, dy = y < 70 ? -6 : y > window.innerHeight - 70 ? 6 : 0;
+      if (dy) { window.scrollBy(0, dy); move(last); }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    const end = (commit) => {
+      cancelAnimationFrame(raf);
+      for (const [type, fn] of [["pointermove", move], ["pointerup", up], ["pointercancel", cancel], ["lostpointercapture", cancel]]) handle.removeEventListener(type, fn);
+      ghost.remove();
+      src.classList.remove("dragging");
+      marked?.classList.remove("drop-before", "drop-after");
+      const to = ins > from ? ins - 1 : ins;
+      if (commit && to !== from) onMove(from, to);
+    };
+    const up = () => end(true);
+    const cancel = () => end(false);
+    for (const [type, fn] of [["pointermove", move], ["pointerup", up], ["pointercancel", cancel], ["lostpointercapture", cancel]]) handle.addEventListener(type, fn);
+    move(e);
+  }
 
-  // 並べ替えの↑↓は左側に、削除の✕は右端に置く（押し間違いを防ぐため、離して配置する）
-  const updown = (list, k, what, rerender) => el("span", { className: "updown" },
-    button("↑", `${what}を上へ`, () => { swap(list, k - 1, k); rerender(); }, k === 0),
-    button("↓", `${what}を下へ`, () => { swap(list, k, k + 1); rerender(); }, k === list.length - 1));
+  // 並べ替えの取っ手は左側（「ターン1」「1.」の位置）に、削除の✕は右端に置く（押し間違いを防ぐため、離して配置する）
+  function reorderHandle(label, options) {
+    const h = el("span", { className: "reorder-handle", textContent: "⠿", title: "ドラッグして並べ替え", ariaLabel: label });
+    h.setAttribute("role", "button");
+    h.addEventListener("pointerdown", (e) => startReorder(e, options));
+    return h;
+  }
+
+  const moveItem = (list, from, to) => { const [x] = list.splice(from, 1); list.splice(to, 0, x); };
 
   // ---------- 画面 ----------
   // 2枚のカードを入れ替える。カードを選んでいたターンの内容も、カードに合わせて付け替える
@@ -109,7 +166,7 @@
       const block = el("div", { className: `turn-block team-${t.team}` });
 
       block.append(el("div", { className: "turn-head" },
-        updown(turns, n, "ターン", renderTurns),
+        reorderHandle(`ターン${n + 1}をドラッグして並べ替え`, { container: box, selector: ":scope > .turn-block", from: n, label: `ターン${n + 1}`, onMove: (f, to) => { moveItem(turns, f, to); renderTurns(); } }),
         el("span", { className: "turn-title", textContent: `ターン${n + 1}` }),
         select(Object.entries(TEAM), t.team, (v) => { t.team = v; renderTurns(); }, `ターン${n + 1}のチーム`),
         checkbox("時間切れ", t.skipped, (v) => { t.skipped = v; renderTurns(); }),
@@ -130,7 +187,7 @@
 
       const items = el("div", { className: "turn-items" });
       t.cards.forEach((ci, k) => items.append(el("div", { className: "turn-item" },
-        updown(t.cards, k, "カード選択", renderTurns),
+        reorderHandle(`${k + 1}番目のカード選択をドラッグして並べ替え`, { container: items, selector: ":scope > .turn-item", from: k, label: cardLabel(ci), onMove: (f, to) => { moveItem(t.cards, f, to); renderTurns(); } }),
         el("span", { className: "item-no", textContent: `${k + 1}.` }),
         select(cells.map((_, i) => [i, cardLabel(i)]), ci, (v) => { t.cards[k] = Number(v); }, `ターン${n + 1}の${k + 1}番目のカード`, "item-card"),
         button("✕", "このカード選択を削除", () => { t.cards.splice(k, 1); renderTurns(); }, false, "del"))));
@@ -139,15 +196,18 @@
       block.append(el("div", { className: "turn-add" },
         button("＋カード選択", "カード選択を追加", () => { t.cards.push(freeCard()); renderTurns(); }, full),
         checkbox("推測終了", t.ended, (v) => { t.ended = v; }, full)));
+
       box.append(block);
     });
     if (!turns.length) box.append(el("p", { className: "shortcut-hint", textContent: "ターンがありません（盤面だけの棋譜になります）" }));
   }
 
+  // 編集画面（カードの配置・ターンの編集・作成ボタン）は、読み取り後、または編集の開始後に出す
+  const showWorkArea = (show) => { $("workArea").hidden = !show; };
+
   function renderModeUI() {
     const edit = mode === "edit";
     $("createTitle").textContent = edit ? "棋譜を編集" : "棋譜を作成";
-    $("editNote").hidden = !edit;
     $("cancelEditBtn").hidden = !edit;
     $("createBtn").textContent = edit ? "新しい棋譜として保存" : "棋譜を作成して表示";
   }
@@ -162,8 +222,9 @@
     clearInputs();
     cells = defaultCells(); turns = [];
     $("turnDetails").open = false;
+    showWorkArea(false);
     renderModeUI(); renderBoard(); renderTurns();
-    sayRead(""); 
+    sayRead("");
   }
 
   function edit(kifu, hash) {
@@ -173,6 +234,7 @@
     cells = kifu.cards.map((c, i) => ({ word: c.word === `#${i + 1}` ? "" : c.word, color: c.color, sure: true }));
     turns = toTurns(kifu.actions);
     $("turnDetails").open = true;
+    showWorkArea(true);
     renderModeUI(); renderBoard(); renderTurns();
     sayRead(""); sayCreate("");
     $("createPanel").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -210,11 +272,22 @@
     try {
       const file = $("shotFile").files[0];
       const text = await logText();
-      if (!file && !text) throw new Error("スクショかログのどちらかを選んでください（どちらもなしで作る場合は、そのまま配置とターンを入力できます）");
+      if (!file && !text) {
+        // どちらもなし：空の盤面から始める。編集の途中で押された場合は、内容を消さずに知らせる
+        if (!$("workArea").hidden) throw new Error("スクショかログを選んでください（今の編集内容は、そのまま残しています）");
+        cells = defaultCells(); turns = []; logTurns = null;
+        showWorkArea(true);
+        renderBoard(); renderTurns();
+        sayRead("空の盤面から始めます。");
+        $("workArea").scrollIntoView({ behavior: "smooth", block: "start" });
+        busy = false;
+        return;
+      }
       const parsed = text ? parseLog(text) : null;
       sayRead("読み取り中…");
       await new Promise((r) => setTimeout(r, 30));
       cells = file ? await readImage(file, parsed ?? undefined) : cellsFromLog(parsed);
+      showWorkArea(true);
       renderBoard();
       let msg = file
         ? "単語と色を確認してください。オレンジ枠は、ログで裏付けできないマスです。"
@@ -226,6 +299,7 @@
         msg += ` ${r.text}`; error = r.error;
       }
       sayRead(msg, error);
+      $("workArea").scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (err) { sayRead(err.message, true); }
     busy = false;
   }
