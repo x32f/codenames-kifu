@@ -221,54 +221,13 @@
     return { slots, teamOf };
   }
 
-  // ゲームが決着したか：暗殺者を選んだ、または、どちらかのチームのカードが全部めくられた
-  function isGameOver(revealed, cells) {
-    const idx = [...revealed];
-    if (idx.some((i) => cells[i]?.color === "assassin")) return true;
-    return ["red", "blue"].some((color) => {
-      const all = cells.map((c, i) => (c.color === color ? i : -1)).filter((i) => i >= 0);
-      return all.length > 0 && all.every((i) => revealed.has(i));
-    });
-  }
-
-  // 1ターン = { team, skipped（ヒントを出せないまま時間切れ）, word, count, cards（選んだカードの番号の列）, ended（推測終了） }。
-  // ここから、棋譜の操作（ヒント・カード選択・✓・⏱・ターン終了）を、次の規則で自動で決める。
-  //  ・推測終了にチェックがある → ✓ とターン終了
-  //  ・最後に選んだカードが自チームの色ではない（外れ）／ヒントの枚数+1枚に達した → ターン終了
-  //  ・ゲームが決着した → 何も足さない
-  //  ・どの終了条件も満たさないまま次のターンがある → 途中で時間切れ（⏱ とターン終了）
-  //  ・最新のターンで、どの終了条件も満たさない → ターン終了は入れない（進行中）
-  //  ・skipped のターン → ⏱ とターン終了
-  // info.timeouts に、時間切れとして補った箇所を書き込む（画面での案内用）
-  function turnsToActions(list, cells, info = {}) {
-    info.timeouts ??= [];
-    const out = [], revealed = new Set();
-    const clueWord = (from, step) => { for (let k = from; k >= 0 && k < list.length; k += step) if (!list[k].skipped) return list[k].word; return null; };
-    list.forEach((t, n) => {
-      const team = t.team;
-      if (t.skipped) {
-        out.push({ type: "timeout", team }, { type: "endTurn", team });
-        info.timeouts.push({ kind: "skip", team, prev: clueWord(n - 1, -1), next: clueWord(n + 1, 1) });
-        return;
-      }
-      out.push({ type: "clue", team, word: t.word.trim(), count: t.count });
-      for (const ci of t.cards) { out.push({ type: "guess", team, cardIndex: ci }); revealed.add(ci); }
-      if (isGameOver(revealed, cells)) return;
-      const lastColor = t.cards.length ? cells[t.cards.at(-1)]?.color : null;
-      const missed = lastColor && lastColor !== team;
-      const limit = Number.isFinite(t.count) && t.count >= 1 && t.cards.length >= t.count + 1;
-      if (t.ended && !limit) out.push({ type: "check", team }, { type: "endTurn", team });
-      else if (missed || limit) out.push({ type: "endTurn", team });
-      else if (n < list.length - 1) {
-        out.push({ type: "timeout", team }, { type: "endTurn", team });
-        info.timeouts.push({ kind: "mid", team, word: t.word.trim() });
-      }
-    });
-    return out;
-  }
+  // ターンの規則は、共有URLの復元と同じもの（codec.js）を使う
+  const { isGameOver, isTurnClosed } = window.KifuCodec;
+  const turnsToActions = (list, cells) => window.KifuCodec.turnsToActions(list, cells, validateCards(cells).firstTeam);
 
   // ログから、ターンの一覧（上の形）と、盤面の単語を作る
   function buildTurns(cells, logTurns, info = {}) {
+    const revealed = new Set();
     const { firstTeam, other, words } = validateCards(cells);
     const used = new Set();
     const parsed = logTurns.map((t, n) => {
@@ -315,17 +274,20 @@
     const model = [];
     let prevSlot = -1;
     parsed.forEach((p, n) => {
-      for (let s = prevSlot + 1; s < slots[n]; s++) model.push({ team: teamOf(s), skipped: true, word: "", count: 1, cards: [], ended: false });
+      for (let s = prevSlot + 1; s < slots[n]; s++) model.push({ team: teamOf(s), skipped: true, word: "", count: 1, cards: [], ended: true });
       prevSlot = slots[n];
-      model.push({ team: teamOf(slots[n]), skipped: false, word: p.t.word, count: p.num, cards: p.taps.map((x) => x.i), ended: !!p.t.ended });
+      const turn = { team: teamOf(slots[n]), skipped: false, word: p.t.word, count: p.num, cards: p.taps.map((x) => x.i), ended: !!p.t.ended };
+      turn.cards.forEach((i) => revealed.add(i));
+      // 規則で終わるターンは、「推測終了」を初期値（オン）にしておく
+      if (isTurnClosed(turn, cells, revealed)) turn.ended = true;
+      model.push(turn);
     });
     return { firstTeam, words, model };
   }
 
   function buildKifu(cells, logTurns, info = {}) {
-    info.timeouts = [];
     const { firstTeam, words, model } = buildTurns(cells, logTurns, info);
-    const actions = turnsToActions(model, cells, info);
+    const actions = turnsToActions(model, cells);
     return { version: 1, firstTeam, cards: cells.map((c, index) => ({ index, word: words[index], color: c.color })), actions };
   }
 
