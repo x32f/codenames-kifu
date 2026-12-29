@@ -468,6 +468,7 @@ body {
 .turn-head { gap: 5px; }
 .turn-head select { padding: 3px 2px; }
 .turn-check { font-size: 0.8rem; }
+.turn-check input:disabled + span { text-decoration: line-through; }
 .turn-block .del { min-width: 30px; padding: 4px 6px; }
 
 /* ドラッグでの並べ替え（ターン・カード選択） */
