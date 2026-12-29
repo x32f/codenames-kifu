@@ -181,10 +181,13 @@
   }
 
   // 各ターンの最後の手数（最後のカードがめくられた直後。✓で終えたターンは✓の手）
+  // ヒントを出す前に時間切れでスキップされたターンには、止まらない
   function turnStops() {
     const acts = currentKifu.actions;
     const picks = ["guess", "check", "timeout"];
-    return acts.flatMap((a, i) => (picks.includes(a.type) && !picks.includes(acts[i + 1]?.type) ? [i + 1] : []));
+    // ターンの最初の手（直前がターン終了か、棋譜の先頭）が時間切れなら、スキップされたターン
+    const skipped = (i) => acts[i].type === "timeout" && (i === 0 || acts[i - 1].type === "endTurn");
+    return acts.flatMap((a, i) => (picks.includes(a.type) && !skipped(i) && !picks.includes(acts[i + 1]?.type) ? [i + 1] : []));
   }
 
   function goToPrevTurn() {
