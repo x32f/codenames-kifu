@@ -710,7 +710,11 @@
     "黒澤明", "黒電話", "鼻水", "カット", "キャッチ", "コーナー", "シャッター", "ショート",
     "シード", "ストレート", "ターン", "トラ", "ノック",
     "ホット", "ボード", "万博", "亡命", "元祖", "天秤", "奇襲", "手綱", "暖簾",
-    "盾", "簪", "逆鱗", "釘", "障子", "鯉の滝登り", "鳥居"
+    "盾", "簪", "逆鱗", "釘", "障子", "鯉の滝登り", "鳥居",
+    "あらゆる", "おかわり", "コールド", "ジブラルタル", "スペア", "セカンド",
+    "ダブル", "トヨタ", "トリプル", "トルコ", "ファランクス", "プレミアム",
+    "ロミオとジュリエット", "大西洋", "孫子", "料理", "漢方", "生き物",
+    "飲み会"
   ];
 
   const WORD_DICT = [];
@@ -769,55 +773,136 @@
     return word;
   }
 
-  function packKifuToBytes(kifu) {
-    const validActions = (Array.isArray(kifu.actions) ? kifu.actions : []).filter(
-      (act) => act && (act.type === "guess" || act.type === "check" || act.type === "timeout" || act.type === "endTurn" || act.type === "clue")
-    );
-    const header = Uint8Array.of(
-      validActions.some((a) => a.type === "timeout") ? 7 : 6, // v7: 「時間切れ」(ctrl bit3)を追加（含む棋譜のみ）。v6: 「チェック」(ctrl=3)を追加。v5: チームはbit2（v4はbit1で操作種別と重なっていた）
-      TEAM_TO_NUM[kifu.firstTeam] ?? 0,
-      Math.min(255, validActions.length)
-    );
+  // ---------- ターンの規則（ハッシュの復元と作成画面で共通） ----------
+  // 1ターン = { team, skipped（ヒントを出す前に時間切れ）, word, count, cards（選んだカードの番号の列）, ended（推測終了） }
+  const opposite = (t) => (t === "red" ? "blue" : "red");
 
-    const colorBytes = new Uint8Array(7);
-    const cards = Array.isArray(kifu.cards) ? kifu.cards : [];
-    for (let i = 0; i < 25; i++) {
-      const cVal = COLOR_TO_NUM[cards[i]?.color] ?? 0;
-      const bitPos = i * 2;
-      const byteIdx = Math.floor(bitPos / 8);
-      const shift = 6 - (bitPos % 8);
-      if (shift >= 0) {
-        colorBytes[byteIdx] |= (cVal & 0x03) << shift;
+  // ゲームが決着したか：暗殺者を選んだ、または、どちらかのチームのカードが全部めくられた
+  function isGameOver(revealed, cards) {
+    if ([...revealed].some((i) => cards[i]?.color === "assassin")) return true;
+    return ["red", "blue"].some((color) => {
+      const all = cards.map((c, i) => (c.color === color ? i : -1)).filter((i) => i >= 0);
+      return all.length > 0 && all.every((i) => revealed.has(i));
+    });
+  }
+
+  // 外れ・枚数上限・決着で、ターンが必ず終わるか。revealed には、このターンの分まで入れて渡す
+  function isTurnClosed(t, cards, revealed) {
+    return isGameOver(revealed, cards)
+      || t.cards.some((i) => cards[i] && cards[i].color !== t.team)
+      || (Number.isFinite(t.count) && t.count >= 1 && t.cards.length >= t.count + 1);
+  }
+
+  // ターンの一覧から操作の列を作る。「ターン終了」「✓」「ヒントを出す前の時間切れ」は、ここで自動で入れる
+  function turnsToActions(list, cards, firstTeam) {
+    const out = [], revealed = new Set();
+    let expected = firstTeam;
+    const skip = (team) => out.push({ type: "timeout", team }, { type: "endTurn", team });
+    list.forEach((t, n) => {
+      const team = t.team;
+      if (team !== expected) skip(expected); // 同じチームが続く所は、相手チームの時間切れ
+      expected = opposite(team);
+      if (t.skipped) { skip(team); return; }
+      out.push({ type: "clue", team, word: t.word.trim(), count: t.count });
+      for (const ci of t.cards) { out.push({ type: "guess", team, cardIndex: ci }); revealed.add(ci); }
+      if (isGameOver(revealed, cards)) return;
+      if (isTurnClosed(t, cards, revealed)) out.push({ type: "endTurn", team });
+      else if (t.ended) out.push({ type: "check", team }, { type: "endTurn", team });
+      else if (n < list.length - 1) out.push({ type: "timeout", team }, { type: "endTurn", team });
+      // 最新ターンで推測中の時間切れ指定 → 進行中（何も足さない）
+    });
+    return out;
+  }
+
+  // 操作の列をターンの一覧に戻す
+  function actionsToTurns(actions, cards) {
+    const out = [];
+    let cur = null;
+    const begin = (team, extra = {}) => { cur = { team, skipped: false, word: "", count: 1, cards: [], ended: null, ...extra }; out.push(cur); };
+    for (const a of actions) {
+      if (a.type === "clue") begin(a.team, { word: a.word, count: a.count });
+      else if (a.type === "endTurn") cur = null;
+      else if (a.type === "timeout") {
+        if (!cur) begin(a.team, { skipped: true });
+        else if (!cur.skipped) cur.ended = false;
       } else {
-        colorBytes[byteIdx] |= (cVal & 0x03) >> 1;
-        colorBytes[byteIdx + 1] |= (cVal & 0x01) << 7;
+        if (!cur) begin(a.team);
+        if (a.type === "guess") cur.cards.push(a.cardIndex);
+        else if (a.type === "check") cur.ended = true;
       }
     }
+    // ✓も時間切れもないターン：規則で終わるなら「推測終了」オン、そうでなければオフ
+    const revealed = new Set();
+    for (const t of out) {
+      t.cards.forEach((i) => revealed.add(i));
+      if (t.ended === null) t.ended = t.skipped || isTurnClosed(t, cards, revealed);
+    }
+    return out;
+  }
 
-    const chunks = [header, colorBytes];
+  // ---------- v8：1ターン1ブロック ----------
+  // 先頭バイト：bit0-3 枚数（0〜9、15=∞、14=末尾の時間切れ）, bit4 チーム, bit5 推測中の時間切れ, bit6 時間切れ回数あり, bit7 カード選択あり
+  // 続き：[時間切れ回数] ヒントの単語 [カード番号…（最後の1枚は bit7 を立てる）]
+  function packTurns(kifu, cards) {
+    const chunks = [];
+    let expected = kifu.firstTeam === "blue" ? "blue" : "red", skipped = 0;
+    for (const t of actionsToTurns(Array.isArray(kifu.actions) ? kifu.actions : [], cards)) {
+      if (t.skipped) { skipped++; continue; }
+      const implicit = t.team === expected ? 0 : 1; // 書かなくても復元できる回数
+      const hasSkip = skipped !== implicit;
+      const count = t.count === Infinity ? 15 : Math.max(0, Math.min(9, Number(t.count) || 0));
+      const head = count | (TEAM_TO_NUM[t.team] << 4) | (t.ended ? 0 : 0x20) | (hasSkip ? 0x40 : 0) | (t.cards.length ? 0x80 : 0);
+      chunks.push(Uint8Array.of(head));
+      if (hasSkip) chunks.push(Uint8Array.of(Math.min(255, skipped)));
+      chunks.push(encodeWord(t.word));
+      chunks.push(Uint8Array.from(t.cards, (ci, k) => ci | (k === t.cards.length - 1 ? 0x80 : 0)));
+      expected = opposite(t.team);
+      skipped = 0;
+    }
+    if (skipped) chunks.push(Uint8Array.of(14, Math.min(255, skipped)));
+    return chunks;
+  }
+
+  function unpackTurns(bytes, posRef, cards, firstTeam) {
+    const turns = [];
+    let expected = firstTeam;
+    const addSkips = (k) => {
+      for (let i = 0, team = expected; i < k; i++, team = opposite(team)) turns.push({ team, skipped: true, word: "", count: 1, cards: [], ended: true });
+    };
+    while (posRef.pos < bytes.length) {
+      const head = bytes[posRef.pos++];
+      const c = head & 0x0f;
+      if (c === 14) { addSkips(bytes[posRef.pos++] ?? 0); continue; }
+      if (head & 0x40) addSkips(bytes[posRef.pos++] ?? 0);
+      const team = NUM_TO_TEAM[(head >> 4) & 1];
+      const word = decodeWord(bytes, posRef);
+      const picks = [];
+      if (head & 0x80) {
+        let b;
+        do {
+          if (posRef.pos >= bytes.length) break;
+          b = bytes[posRef.pos++];
+          picks.push(b & 0x7f);
+        } while (!(b & 0x80));
+      }
+      turns.push({ team, skipped: false, word, count: c === 15 ? Infinity : c, cards: picks, ended: !(head & 0x20) });
+      expected = opposite(team);
+    }
+    return turnsToActions(turns, cards, firstTeam);
+  }
+
+  function packKifuToBytes(kifu) {
+    const header = Uint8Array.of(8, TEAM_TO_NUM[kifu.firstTeam] ?? 0);
+    const cards = Array.isArray(kifu.cards) ? kifu.cards : [];
+    const colorBytes = new Uint8Array(7);
     for (let i = 0; i < 25; i++) {
-      chunks.push(encodeWord(cards[i]?.word ?? ""));
+      colorBytes[i >> 2] |= (COLOR_TO_NUM[cards[i]?.color] ?? 0) << (6 - (i % 4) * 2);
     }
+    const chunks = [header, colorBytes];
+    for (let i = 0; i < 25; i++) chunks.push(encodeWord(cards[i]?.word ?? ""));
+    chunks.push(...packTurns(kifu, cards));
 
-    for (const act of validActions) {
-      const tBit = ((TEAM_TO_NUM[act.team] ?? 0) & 0x01) << 2;
-      if (act.type === "guess") {
-        chunks.push(Uint8Array.of(0x00 | tBit, Math.max(0, Math.min(24, Number(act.cardIndex) || 0))));
-      } else if (act.type === "check") {
-        chunks.push(Uint8Array.of(0x03 | tBit));
-      } else if (act.type === "timeout") {
-        chunks.push(Uint8Array.of(0x08 | tBit));
-      } else if (act.type === "endTurn") {
-        chunks.push(Uint8Array.of(0x01 | tBit));
-      } else if (act.type === "clue") {
-        // 0〜9はそのまま、∞（Infinity）は255で保存する
-        const count = act.count === Infinity ? 255 : Math.max(0, Math.min(9, Number(act.count) || 0));
-        chunks.push(Uint8Array.of(0x02 | tBit, count), encodeWord(act.word ?? ""));
-      }
-    }
-
-    const totalLen = chunks.reduce((sum, arr) => sum + arr.length, 0);
-    const out = new Uint8Array(totalLen);
+    const out = new Uint8Array(chunks.reduce((sum, arr) => sum + arr.length, 0));
     let offset = 0;
     for (const arr of chunks) {
       out.set(arr, offset);
@@ -831,30 +916,27 @@
       throw new Error("データが短すぎます");
     }
     const version = bytes[0];
-    if (version < 4 || version > 7) {
+    if (version < 4 || version > 8) {
       throw new Error(`未対応のバージョンです (v${version})`);
     }
     const firstTeam = NUM_TO_TEAM[bytes[1]] ?? "red";
-    const actionCount = bytes[2];
+    const actionCount = version >= 8 ? 0 : bytes[2];
+    const colorStart = version >= 8 ? 2 : 3;
 
     const cards = [];
-    const posRef = { pos: 10 };
+    const posRef = { pos: colorStart + 7 };
     for (let i = 0; i < 25; i++) {
-      const bitPos = i * 2;
-      const byteIdx = Math.floor(bitPos / 8);
-      const shift = 6 - (bitPos % 8);
-      let cVal = 0;
-      if (shift >= 0) {
-        cVal = (bytes[3 + byteIdx] >> shift) & 0x03;
-      } else {
-        cVal = ((bytes[3 + byteIdx] & 0x01) << 1) | ((bytes[4 + byteIdx] >> 7) & 0x01);
-      }
+      const cVal = (bytes[colorStart + (i >> 2)] >> (6 - (i % 4) * 2)) & 0x03;
       const word = decodeWord(bytes, posRef);
       cards.push({
         index: i,
         word,
         color: NUM_TO_COLOR[cVal] ?? "neutral"
       });
+    }
+
+    if (version >= 8) {
+      return { version: 1, firstTeam, cards, actions: unpackTurns(bytes, posRef, cards, firstTeam) };
     }
 
     const actions = [];
@@ -992,6 +1074,10 @@
     encodeKifuToHash,
     decodeKifuFromHash,
     extractHashFromInput,
+    turnsToActions,
+    actionsToTurns,
+    isGameOver,
+    isTurnClosed,
     words: WORD_DICT
   };
 })();
