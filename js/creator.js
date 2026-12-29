@@ -16,25 +16,6 @@
   const sayCreate = (msg, error = false) => { $("createStatus").textContent = msg; $("createStatus").classList.toggle("error", error); };
 
   // ---------- ターンの編集モデル ----------
-  // 1ターン = { team, skipped（時間切れ：ヒントを出せなかった）, word, count, cards（選んだカードの番号の列）, ended（推測終了） }
-  // 「ターン終了」と、途中の時間切れ（⏱）は、保存するときに規則で自動で決める（importer.js の turnsToActions）。
-  function toTurns(actions) {
-    const out = [];
-    let cur = null;
-    const begin = (team, extra = {}) => { cur = { team, skipped: false, word: "", count: 1, cards: [], ended: false, ...extra }; out.push(cur); };
-    for (const a of actions) {
-      if (a.type === "clue") begin(a.team, { word: a.word, count: a.count });
-      else if (a.type === "endTurn") cur = null;
-      else if (a.type === "timeout") { if (!cur) begin(a.team, { skipped: true }); } // ターンの途中の時間切れは、自動で決めるので読み飛ばす
-      else {
-        if (!cur) begin(a.team);
-        if (a.type === "guess") cur.cards.push(a.cardIndex);
-        else if (a.type === "check") cur.ended = true;
-      }
-    }
-    return out;
-  }
-
   const firstTeam = () => {
     const n = (c) => cells.filter((x) => x.color === c).length;
     return n("blue") > n("red") ? "blue" : "red";
@@ -160,9 +141,13 @@
   function renderTurns() {
     const box = $("editTurns");
     box.innerHTML = "";
+    const revealed = new Set();
     turns.forEach((t, n) => {
       const limit = limitOf(t), g = t.cards.length, full = !t.skipped && g >= limit;
-      if (full) t.ended = false; // 上限に達したターンは自動で終わるので、推測終了は付けられない
+      if (!t.skipped) t.cards.forEach((i) => revealed.add(i));
+      // 外れ・上限・決着で終わるターンは「推測終了」を無効にする（t.ended は残すので、直せば元に戻る）
+      const closed = !t.skipped && window.KifuCodec.isTurnClosed(t, cells, revealed);
+      const inProgress = n === turns.length - 1 && !isGameOver(revealed, cells);
       const block = el("div", { className: `turn-block team-${t.team}` });
 
       block.append(el("div", { className: "turn-head" },
@@ -189,13 +174,14 @@
       t.cards.forEach((ci, k) => items.append(el("div", { className: "turn-item" },
         reorderHandle(`${k + 1}番目のカード選択をドラッグして並べ替え`, { container: items, selector: ":scope > .turn-item", from: k, label: cardLabel(ci), onMove: (f, to) => { moveItem(t.cards, f, to); renderTurns(); } }),
         el("span", { className: "item-no", textContent: `${k + 1}.` }),
-        select(cells.map((_, i) => [i, cardLabel(i)]), ci, (v) => { t.cards[k] = Number(v); }, `ターン${n + 1}の${k + 1}番目のカード`, "item-card"),
+        select(cells.map((_, i) => [i, cardLabel(i)]), ci, (v) => { t.cards[k] = Number(v); renderTurns(); }, `ターン${n + 1}の${k + 1}番目のカード`, "item-card"),
         button("✕", "このカード選択を削除", () => { t.cards.splice(k, 1); renderTurns(); }, false, "del"))));
       block.append(items);
 
       block.append(el("div", { className: "turn-add" },
         button("＋カード選択", "カード選択を追加", () => { t.cards.push(freeCard()); renderTurns(); }, full),
-        checkbox("推測終了", t.ended, (v) => { t.ended = v; }, full)));
+        checkbox("推測終了", t.ended, (v) => { t.ended = v; renderTurns(); }, closed)));
+      if (!closed && !t.ended) block.append(el("p", { className: "shortcut-hint", textContent: inProgress ? "進行中のターンです。" : "推測中に時間切れになったターンです。" }));
 
       box.append(block);
     });
@@ -232,7 +218,7 @@
     clearInputs();
     // 「#番号」と同じ単語は、空欄（灰色の初期表示）として扱う
     cells = kifu.cards.map((c, i) => ({ word: c.word === `#${i + 1}` ? "" : c.word, color: c.color, sure: true }));
-    turns = toTurns(kifu.actions);
+    turns = window.KifuCodec.actionsToTurns(kifu.actions, kifu.cards);
     $("turnDetails").open = true;
     showWorkArea(true);
     renderModeUI(); renderBoard(); renderTurns();
@@ -332,14 +318,15 @@
       if (isGameOver(revealed, cells)) overAt = n + 1;
     });
     const actions = turnsToActions(turns, cells);
-    if (actions.length > 255) throw new Error(`操作が多すぎます（${actions.length}個。255個まで）`);
     return { version: 1, firstTeam: first, cards: cells.map((c, index) => ({ index, word: words[index], color: c.color })), actions };
   }
 
   async function create() {
     try {
-      const hash = await window.KifuCodec.encodeKifuToHash(buildFromEditor());
-      if (mode === "edit" && hash === original) return sayCreate("元の棋譜から変更がありません", true);
+      const codec = window.KifuCodec;
+      const hash = await codec.encodeKifuToHash(buildFromEditor());
+      // 旧形式の棋譜は、新形式にそろえてから比べる
+      if (mode === "edit" && (hash === original || hash === await codec.encodeKifuToHash(await codec.decodeKifuFromHash(original)))) return sayCreate("元の棋譜から変更がありません", true);
       // 上書きはしない：新しい棋譜として一覧に追加し、表示を切り替える
       location.hash = hash;
       const saved = await window.KifuHistory.add(hash, true);
@@ -361,13 +348,13 @@
   });
   $("addTurnBtn").addEventListener("click", addTurn);
   $("importBoard").addEventListener("cellchange", () => {
-    // 単語や色を直したら、カード選択の候補の表示も更新する
-    document.querySelectorAll("#editTurns select.item-card").forEach((s) => [...s.options].forEach((o, i) => { o.textContent = cardLabel(i); }));
+    // 単語や色を直したら、候補の表示と「推測終了」の状態を更新する
+    renderTurns();
   });
 
   function addTurn() {
     const last = turns.at(-1);
-    turns.push({ team: last ? opposite(last.team) : firstTeam(), skipped: false, word: "", count: 0, cards: [], ended: false });
+    turns.push({ team: last ? opposite(last.team) : firstTeam(), skipped: false, word: "", count: 0, cards: [], ended: true });
     $("turnDetails").open = true;
     renderTurns();
     $("editTurns").lastElementChild?.scrollIntoView({ block: "nearest" });
