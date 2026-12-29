@@ -274,7 +274,7 @@
     const model = [];
     let prevSlot = -1;
     parsed.forEach((p, n) => {
-      for (let s = prevSlot + 1; s < slots[n]; s++) model.push({ team: teamOf(s), skipped: true, word: "", count: 1, cards: [], ended: true });
+      for (let s = prevSlot + 1; s < slots[n]; s++) model.push({ team: teamOf(s), skipped: true, word: "", count: 0, cards: [], ended: true });
       prevSlot = slots[n];
       const turn = { team: teamOf(slots[n]), skipped: false, word: p.t.word, count: p.num, cards: p.taps.map((x) => x.i), ended: !!p.t.ended };
       turn.cards.forEach((i) => revealed.add(i));
