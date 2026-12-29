@@ -818,7 +818,7 @@
   function actionsToTurns(actions, cards) {
     const out = [];
     let cur = null;
-    const begin = (team, extra = {}) => { cur = { team, skipped: false, word: "", count: 1, cards: [], ended: null, ...extra }; out.push(cur); };
+    const begin = (team, extra = {}) => { cur = { team, skipped: false, word: "", count: 0, cards: [], ended: null, ...extra }; out.push(cur); };
     for (const a of actions) {
       if (a.type === "clue") begin(a.team, { word: a.word, count: a.count });
       else if (a.type === "endTurn") cur = null;
@@ -867,7 +867,7 @@
     const turns = [];
     let expected = firstTeam;
     const addSkips = (k) => {
-      for (let i = 0, team = expected; i < k; i++, team = opposite(team)) turns.push({ team, skipped: true, word: "", count: 1, cards: [], ended: true });
+      for (let i = 0, team = expected; i < k; i++, team = opposite(team)) turns.push({ team, skipped: true, word: "", count: 0, cards: [], ended: true });
     };
     while (posRef.pos < bytes.length) {
       const head = bytes[posRef.pos++];
