@@ -72,20 +72,28 @@
   }
 
   // 白い文字を切り出し、大きさをそろえた特徴ベクトルにする
+  let inkBuf = new Float64Array(0); // 領域の「文字らしさ」の表（使い回す）
   function glyph({ data, width }, r, floor) {
-    const ink = (x, y) => {
-      const i = (y * width + x) * 4;
-      return Math.max(0, Math.min(1, (Math.min(data[i], data[i + 1], data[i + 2]) - floor) / (235 - floor)));
-    };
+    // 領域の各画素の「文字らしさ」(0〜1)を、最初に1回だけ表にする（同じ計算を何度も繰り返さない。結果は従来と同じ）
+    if (inkBuf.length < r.w * r.h) inkBuf = new Float64Array(r.w * r.h);
+    const map = inkBuf, span = 235 - floor;
+    for (let y = 0; y < r.h; y++) {
+      let p = ((r.y + y) * width + r.x) * 4;
+      for (let x = 0; x < r.w; x++, p += 4) map[y * r.w + x] = Math.max(0, Math.min(1, (Math.min(data[p], data[p + 1], data[p + 2]) - floor) / span));
+    }
     let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1;
     for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
-      if (ink(x, y) > 0.5) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      if (map[(y - r.y) * r.w + (x - r.x)] > 0.5) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     }
     if (x1 < 0) return null;
     const W = 96, H = 24, bw = x1 - x0 + 1, bh = y1 - y0 + 1, v = new Float32Array(W * H);
+    // 標本を取る位置は、列・行ごとに先に決めておく
+    const xs = new Int32Array(W * 3), ys = new Int32Array(H * 3);
+    for (let i = 0; i < W; i++) for (let a = 0; a < 3; a++) xs[i * 3 + a] = x0 + Math.floor(((i + (a + 0.5) / 3) / W) * bw) - r.x;
+    for (let j = 0; j < H; j++) for (let b = 0; b < 3; b++) ys[j * 3 + b] = (y0 + Math.floor(((j + (b + 0.5) / 3) / H) * bh) - r.y) * r.w;
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
       let sum = 0;
-      for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) sum += ink(x0 + Math.floor(((i + (a + 0.5) / 3) / W) * bw), y0 + Math.floor(((j + (b + 0.5) / 3) / H) * bh));
+      for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) sum += map[ys[j * 3 + b] + xs[i * 3 + a]];
       v[j * W + i] = sum / 9;
     }
     const blur = v.map((_, k) => {
@@ -112,7 +120,17 @@
     g.fillStyle = "#000"; g.fillRect(0, 0, 480, 64);
     g.fillStyle = "#fff"; g.font = '700 32px "Hiragino Sans", "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic", Meiryo, sans-serif';
     g.textBaseline = "middle"; g.fillText(word, 8, 32);
-    return glyph(g.getImageData(0, 0, 480, 64), { x: 0, y: 0, w: 480, h: 64 }, 40);
+    // 文字が描かれた範囲（余白を十分に付ける）だけを取り出して調べる。全体を調べる場合と結果は同じで、速い
+    const m = g.measureText(word);
+    let rx = 0, ry = 0, rw = 480, rh = 64;
+    if (m.actualBoundingBoxAscent + m.actualBoundingBoxDescent > 0) {
+      rx = Math.max(0, Math.floor(8 - m.actualBoundingBoxLeft) - 6);
+      ry = Math.max(0, Math.floor(32 - m.actualBoundingBoxAscent) - 6);
+      rw = Math.min(480, Math.ceil(8 + m.actualBoundingBoxRight) + 6) - rx;
+      rh = Math.min(64, Math.ceil(32 + m.actualBoundingBoxDescent) + 6) - ry;
+      if (rw <= 0 || rh <= 0) { rx = 0; ry = 0; rw = 480; rh = 64; }
+    }
+    return glyph(g.getImageData(rx, ry, rw, rh), { x: 0, y: 0, w: rw, h: rh }, 40);
   }
 
   // codec.js の辞書にない単語の候補（必要に応じて追加）
@@ -146,15 +164,17 @@
     if (missing.length) throw new Error(`ログの単語を盤面に配置できません: ${missing.join("、")}（スクショとログが同じゲームか確認してください）`);
     const rest = [...new Set([...dictionary, ...EXTRA_WORDS])].filter((w) => !used.has(w));
     const known = new Set(rest);
+    // ログにない単語：まず1文字ずつ読む。その結果が辞書の単語と一致すれば、それを採用する。
+    // 一致しないとき（漢字を含む単語など）だけ、辞書の全単語との見比べ（重い処理）に進む。
+    // どちらも裏付けがないので、必ず確認対象にする
     for (const c of cells.filter((c) => !c.word)) {
-      const [a] = rest.map((w) => ({ w, s: similarity(c.shape, shapeOf(w)) })).sort((a, b) => b.s - a.s);
-      // ログにない単語は、辞書とほぼ一致すればその単語（漢字を含む単語もここで読める）、
-      // そうでなければ1文字ずつ読んだ結果を使う。どちらも裏付けがないので必ず確認対象にする
       const chars = window.CharReader.readText(img, c.area, c.floor);
-      Object.assign(c, { dictWord: a.w, dictScore: a.s, charText: chars.text, charScore: chars.score, kana: chars.kana, latin: chars.latin });
       const text = chars.text, mixed = /[A-Z0-9]/.test(text) && /[ぁ-ヺー]/.test(text); // 英数字とかなの混在は誤読とみなす
-      if (known.has(text) && chars.score >= CHAR_OK) c.word = text; // 辞書の単語と一致する読み方
-      else if (a.s >= DICT_SURE) c.word = a.w;
+      Object.assign(c, { charText: chars.text, charScore: chars.score, kana: chars.kana, latin: chars.latin });
+      if (known.has(text) && chars.score >= CHAR_OK) { c.word = text; continue; } // 辞書の単語と一致する読み方
+      const [a] = rest.map((w) => ({ w, s: similarity(c.shape, shapeOf(w)) })).sort((a, b) => b.s - a.s);
+      Object.assign(c, { dictWord: a.w, dictScore: a.s });
+      if (a.s >= DICT_SURE) c.word = a.w;
       else c.word = text && !mixed && chars.score >= CHAR_OK ? text : a.w; // 辞書にない単語
     }
     return debug ? cells : cells.map(({ word, color, sure }) => ({ word, color, sure }));
