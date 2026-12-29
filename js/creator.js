@@ -79,7 +79,7 @@
   function checkbox(label, checked, onChange, disabled = false) {
     const input = el("input", { type: "checkbox", checked, disabled });
     input.addEventListener("change", () => onChange(input.checked));
-    return el("label", { className: "turn-check" }, input, label);
+    return el("label", { className: "turn-check" }, input, el("span", { textContent: label }));
   }
 
   // ---------- ドラッグでの並べ替え ----------
@@ -173,7 +173,7 @@
         button("✕", "このターンを削除", () => { turns.splice(n, 1); renderTurns(); }, false, "del")));
 
       if (t.skipped) {
-        block.append(el("p", { className: "shortcut-hint", textContent: "ヒントを出せないまま、時間切れでスキップされたターンです。" }));
+        block.append(el("p", { className: "shortcut-hint", textContent: "ヒントを出す前に、時間切れでスキップされたターンです。" }));
         box.append(block);
         return;
       }
@@ -241,19 +241,12 @@
   }
 
   // ---------- 読み取り ----------
-  const skippedText = (timeouts) => timeouts.map((x) => (x.kind === "skip"
-    ? `${JA[x.team]}チームのターン（${x.prev ? `「${x.prev}」と` : "最初の"}「${x.next}」の間）`
-    : `${JA[x.team]}チームの「${x.word}」のターン途中`));
-
-  // ログからターンを作る（盤面は今の内容を使う）。結果の案内文を返す
+  // ログからターンを作る（盤面は今の内容を使う）。エラーがあれば、その案内文を返す
   function deriveTurns() {
     try {
-      const info = { timeouts: [] };
-      turns = buildTurns(cells, logTurns, info).model;
-      turnsToActions(turns, cells, info); // 時間切れとして補った箇所を、案内用に集める
+      turns = buildTurns(cells, logTurns).model;
       renderTurns();
-      const sk = skippedText(info.timeouts);
-      return { text: `ログからターンを作りました（${turns.length}ターン）。${sk.length ? `時間切れとして補った箇所：${sk.join("、")}。` : ""}${info.blankLinesIgnored ? "ログの空行（チームの切り替わり）とカードの色が食い違うため、空行は使わずに判定しました。" : ""}`, error: false };
+      return { text: "", error: false };
     } catch (err) {
       renderTurns();
       return { text: `ログからターンを作れませんでした：${err.message}　配置を直して「ログを再読み込み」を押してください。`, error: true };
@@ -296,7 +289,8 @@
       if (parsed) {
         logTurns = parsed;
         const r = deriveTurns();
-        msg += ` ${r.text}`; error = r.error;
+        if (r.text) msg += ` ${r.text}`;
+        error = r.error;
       }
       sayRead(msg, error);
       $("workArea").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -373,7 +367,7 @@
 
   function addTurn() {
     const last = turns.at(-1);
-    turns.push({ team: last ? opposite(last.team) : firstTeam(), skipped: false, word: "", count: 1, cards: [], ended: false });
+    turns.push({ team: last ? opposite(last.team) : firstTeam(), skipped: false, word: "", count: 0, cards: [], ended: false });
     $("turnDetails").open = true;
     renderTurns();
     $("editTurns").lastElementChild?.scrollIntoView({ block: "nearest" });
