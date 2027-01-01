@@ -1,5 +1,6 @@
 (() => {
-  let currentKifu = SAMPLE_KIFU;
+  let sourceKifu = SAMPLE_KIFU; // 復元したままの棋譜
+  let currentKifu = SAMPLE_KIFU; // 表示用の棋譜（勝負がついていれば「ゲーム終了」の手が付く）
   let currentStep = 0;
   let isSpymasterView = false;
 
@@ -32,6 +33,18 @@
 
   const COLOR_NAME = { red: "赤", blue: "青", neutral: "白", assassin: "黒" };
 
+  // 勝負がついた棋譜には、最終ターンの後ろに「ゲーム終了」の手を付ける。
+  // 表示用のコピーを作るだけで、元の棋譜（共有URL・編集に使うもの）は変えない。
+  function withGameEnd(kifu) {
+    const actions = [...kifu.actions];
+    if (!actions.length || !computeBoardAt(kifu, actions.length).gameOverReason) return kifu;
+    const { team } = actions.at(-1);
+    // 決着の後ろに「ターン終了」がある棋譜は、その手を「ゲーム終了」に置き換える
+    if (actions.at(-1).type === "endTurn") actions.pop();
+    actions.push({ type: "gameEnd", team });
+    return { ...kifu, actions };
+  }
+
   // 進行ログの1行：カード選択は色付きの丸＋単語、ターン終了は自分たちで終えたときだけ ✓
   function renderLogEntry(li, act, idx) {
     if (act.type === "guess") {
@@ -41,8 +54,8 @@
       dot.setAttribute("role", "img");
       dot.setAttribute("aria-label", COLOR_NAME[card?.color] ?? "");
       li.append(dot, document.createTextNode(card ? card.word : `#${act.cardIndex + 1}`));
-    } else if (act.type === "endTurn") {
-      li.textContent = formatActionText(act);
+    } else if (act.type === "gameEnd") {
+      li.textContent = "ゲーム終了";
     } else {
       li.textContent = formatActionText(act, currentKifu.cards);
     }
@@ -98,7 +111,8 @@
     const state = computeBoardAt(currentKifu, currentStep);
 
     els.clueDisplay.innerHTML = "";
-    if (state.gameOverReason) {
+    // 勝利の表示は「ゲーム終了」の手だけ。最後のカード選択では、ヒントを表示する
+    if (currentKifu.actions[state.step - 1]?.type === "gameEnd") {
       const team = state.gameOverReason.winnerTeam;
       const char = team === "red" ? "赤" : "青";
 
@@ -182,12 +196,13 @@
 
   // 各ターンの最後の手数（最後のカードがめくられた直後。✓で終えたターンは✓の手）
   // ヒントを出す前に時間切れでスキップされたターンには、止まらない
+  // 「ゲーム終了」の手にも止まる
   function turnStops() {
     const acts = currentKifu.actions;
     const picks = ["guess", "check", "timeout"];
     // ターンの最初の手（直前がターン終了か、棋譜の先頭）が時間切れなら、スキップされたターン
     const skipped = (i) => acts[i].type === "timeout" && (i === 0 || acts[i - 1].type === "endTurn");
-    return acts.flatMap((a, i) => (picks.includes(a.type) && !skipped(i) && !picks.includes(acts[i + 1]?.type) ? [i + 1] : []));
+    return acts.flatMap((a, i) => (a.type === "gameEnd" || (picks.includes(a.type) && !skipped(i) && !picks.includes(acts[i + 1]?.type)) ? [i + 1] : []));
   }
 
   function goToPrevTurn() {
@@ -199,7 +214,8 @@
   }
 
   function applyKifu(kifuObj, step = 0) {
-    currentKifu = kifuObj;
+    sourceKifu = kifuObj;
+    currentKifu = withGameEnd(kifuObj);
     currentStep = Math.max(0, Math.min(step, currentKifu.actions.length));
     initLog();
     render();
@@ -293,7 +309,7 @@
     }
   });
 
-  window.KifuViewer = { getKifu: () => currentKifu };
+  window.KifuViewer = { getKifu: () => sourceKifu };
 
   initFromHash();
 })();
