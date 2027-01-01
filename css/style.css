@@ -482,3 +482,15 @@ body {
 
 /* 編集画面（読み取り後・編集の開始後に出る） */
 #workArea { display: flex; flex-direction: column; gap: 10px; }
+
+/* ページ下部のGitHubリンク */
+.footer { display: flex; justify-content: center; padding: 0 16px calc(24px + env(safe-area-inset-bottom, 0px)); }
+.github-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; color: var(--muted); font-size: 0.9rem; text-decoration: none; border-radius: 6px; }
+.github-link:hover { color: var(--text); text-decoration: underline; }
+.github-link:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+/* マークは GitHub 公式の Octicons を読み込み、文字と同じ色で表示する */
+.github-mark {
+  width: 18px; height: 18px; background: currentColor;
+  -webkit-mask: url("https://cdn.jsdelivr.net/npm/@primer/octicons@19.8.0/build/svg/mark-github-16.svg") center / contain no-repeat;
+  mask: url("https://cdn.jsdelivr.net/npm/@primer/octicons@19.8.0/build/svg/mark-github-16.svg") center / contain no-repeat;
+}
